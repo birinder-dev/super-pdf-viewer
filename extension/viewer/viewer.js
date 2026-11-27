@@ -257,10 +257,20 @@ function layout({ anchor = true } = {}) {
     page.el.style.setProperty("--total-scale-factor", "1");
 
     if (
-      page.rendered &&
+      (page.rendered || page.rendering) &&
       (page.renderedScale !== scale || page.renderedRotation !== state.rotation)
     ) {
-      clearPage(page);
+      if (page.rendering) {
+        try {
+          page.renderTask?.cancel();
+        } catch {
+          /* ignore */
+        }
+        page.renderTask = null;
+        page.rendering = false;
+      }
+      page.rendered = false;
+      page.queued = false;
     }
   }
 
@@ -418,12 +428,12 @@ async function getTextContent(page) {
 }
 
 async function renderPage(page) {
-  if (!state.doc || page.rendered || page.rendering) return;
+  if (!state.doc || page.rendering) return;
   const doc = state.doc;
   const token = state.token;
   const scale = state.scale;
   const rotation = state.rotation;
-  if (page.renderedScale === scale && page.renderedRotation === rotation) return;
+  if (page.rendered && page.renderedScale === scale && page.renderedRotation === rotation) return;
 
   if (page.isBlack) {
     page.rendering = true;
@@ -481,6 +491,9 @@ async function renderPage(page) {
     page.canvas?.remove();
     page.canvas = canvas;
     page.el.prepend(canvas);
+    page.textLayerEl.replaceChildren();
+    page.linkLayerEl.replaceChildren();
+    page.domRanges = null;
 
     try {
       const textContent = await getTextContent(page);
