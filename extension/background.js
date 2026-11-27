@@ -10,16 +10,6 @@ const RULE_IDS = [1, 2, 3];
 const viewerBase = () => chrome.runtime.getURL(VIEWER_PAGE);
 const toViewer = (url) => `${viewerBase()}#${url}`;
 
-function fileAccessAllowed() {
-  return new Promise((resolve) => {
-    try {
-      chrome.extension.isAllowedFileSchemeAccess((allowed) => resolve(!!allowed));
-    } catch {
-      resolve(false);
-    }
-  });
-}
-
 function buildRules() {
   const substitution = `${viewerBase()}#\\0`;
   const redirect = (substitution) => ({
@@ -27,7 +17,7 @@ function buildRules() {
     redirect: { regexSubstitution: substitution },
   });
 
-  const rules = [
+  return [
     {
       // Any http(s) URL whose path ends in .pdf
       id: 1,
@@ -39,12 +29,12 @@ function buildRules() {
       },
     },
     {
-      // PDFs served without a .pdf extension, caught by response type.
+      // PDFs served without a .pdf extension, caught by response type (http/https only).
       id: 2,
       priority: 1,
       action: redirect(substitution),
       condition: {
-        regexFilter: "^.*$",
+        regexFilter: "^https?://.*$",
         resourceTypes: ["main_frame"],
         responseHeaders: [
           {
@@ -55,20 +45,6 @@ function buildRules() {
       },
     },
   ];
-
-  rules.push({
-    // Local files opened from Explorer / the file picker. This only matches
-    // when the user has enabled "Allow access to file URLs" for the extension.
-    id: 3,
-    priority: 2,
-    action: redirect(substitution),
-    condition: {
-      regexFilter: "^file:///.*\\.pdf([?#].*)?$",
-      resourceTypes: ["main_frame"],
-    },
-  });
-
-  return rules;
 }
 
 async function installRules() {
@@ -83,32 +59,6 @@ async function installRules() {
     console.error("Could not install PDF redirect rules", error);
   }
 }
-
-// Fallback for local files when the network-layer rule does not apply.
-// Chrome's file:// requests can be intercepted here, and a one-shot skip keeps
-// the Back button from bouncing the user into the viewer again.
-const skipOnce = new Map();
-
-chrome.webNavigation.onBeforeNavigate.addListener(async (details) => {
-  if (details.frameId !== 0) return;
-  if (!/^file:\/\//i.test(details.url)) return;
-  if (!/\.pdf([?#]|$)/i.test(details.url)) return;
-
-  if (skipOnce.get(details.tabId) === details.url) {
-    skipOnce.delete(details.tabId);
-    return;
-  }
-  if (!(await fileAccessAllowed())) return;
-
-  skipOnce.set(details.tabId, details.url);
-  try {
-    await chrome.tabs.update(details.tabId, { url: toViewer(details.url) });
-  } catch (error) {
-    console.warn("Could not redirect local PDF", error);
-  }
-});
-
-chrome.tabs.onRemoved.addListener((tabId) => skipOnce.delete(tabId));
 
 // Right-click a .pdf link -> open it in the reader.
 function installContextMenus() {

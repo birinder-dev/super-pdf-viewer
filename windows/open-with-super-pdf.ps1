@@ -27,17 +27,52 @@ function Find-Chrome {
   throw "Google Chrome executable not found."
 }
 
+function Find-ExtensionInfo {
+  $idFile = Join-Path $PSScriptRoot "extension-id.txt"
+  if (Test-Path $idFile) {
+    $extId = (Get-Content -LiteralPath $idFile -Raw).Trim()
+    if ($extId -match '^[a-p]{32}$') {
+      return @{ Id = $extId; Profile = $null }
+    }
+  }
+
+  $extPath = (Resolve-Path (Join-Path $PSScriptRoot "..\extension")).Path.ToLowerInvariant()
+  $userData = Join-Path $env:LocalAppData "Google\Chrome\User Data"
+  if (Test-Path $userData) {
+    $prefFiles = Get-ChildItem -Path $userData -Filter "*Preferences" -Recurse -Depth 2 -ErrorAction SilentlyContinue
+    foreach ($pf in $prefFiles) {
+      try {
+        $json = Get-Content -LiteralPath $pf.FullName -Raw | ConvertFrom-Json
+        $settings = $json.extensions.settings
+        if ($settings) {
+          foreach ($prop in $settings.PSObject.Properties) {
+            $p = $prop.Value.path
+            if ($p -and $p.ToLowerInvariant() -eq $extPath -and $prop.Name -match '^[a-p]{32}$') {
+              return @{ Id = $prop.Name; Profile = $pf.Directory.Name }
+            }
+          }
+        }
+      } catch {
+        # ignore unreadable profile preferences
+      }
+    }
+  }
+  return $null
+}
+
 $resolved = (Resolve-Path -LiteralPath $FilePath).Path
 $fileUri = ([System.Uri]$resolved).AbsoluteUri
 
-$idFile = Join-Path $PSScriptRoot "extension-id.txt"
 $targetUrl = $fileUri
-if (Test-Path $idFile) {
-  $extId = (Get-Content -LiteralPath $idFile -Raw).Trim()
-  if ($extId -match '^[a-p]{32}$') {
-    $targetUrl = "chrome-extension://$extId/viewer/viewer.html#$fileUri"
+$argsList = @()
+$info = Find-ExtensionInfo
+if ($info -and $info.Id) {
+  $targetUrl = "chrome-extension://$($info.Id)/viewer/viewer.html#$fileUri"
+  if ($info.Profile) {
+    $argsList += "`"--profile-directory=$($info.Profile)`""
   }
 }
+$argsList += "`"$targetUrl`""
 
 $chrome = Find-Chrome
-Start-Process -FilePath $chrome -ArgumentList @($targetUrl)
+Start-Process -FilePath $chrome -ArgumentList $argsList
