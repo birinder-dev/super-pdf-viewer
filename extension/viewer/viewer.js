@@ -1781,8 +1781,67 @@ async function refreshMergeList() {
   renderMergeList();
 }
 
+const mergeThumbCache = new Map();
+
+async function renderMergeItemThumb(item, thumbEl) {
+  const cached = mergeThumbCache.get(item.id);
+  if (cached) {
+    const img = document.createElement("img");
+    img.src = cached;
+    img.alt = "";
+    thumbEl.replaceChildren(img);
+    return;
+  }
+
+  let doc = null;
+  try {
+    const bytes = item.bytes instanceof Uint8Array ? item.bytes.slice(0) : new Uint8Array(item.bytes);
+    doc = await pdfjsLib.getDocument({
+      data: bytes,
+      ...ASSET_URLS,
+      cMapPacked: true,
+      isEvalSupported: false,
+      useSystemFonts: true,
+    }).promise;
+    const proxy = await doc.getPage(1);
+    const base = proxy.getViewport({ scale: 1, rotation: 0 });
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const scale = (44 * dpr) / base.width;
+    const viewport = proxy.getViewport({ scale, rotation: 0 });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(viewport.width));
+    canvas.height = Math.max(1, Math.round(viewport.height));
+    await proxy.render({
+      canvas,
+      canvasContext: canvas.getContext("2d", { alpha: false }),
+      viewport,
+      background: "#ffffff",
+    }).promise;
+    const dataUrl = canvas.toDataURL("image/png");
+    mergeThumbCache.set(item.id, dataUrl);
+    if (!thumbEl.isConnected) return;
+    const img = document.createElement("img");
+    img.src = dataUrl;
+    img.alt = "";
+    thumbEl.replaceChildren(img);
+  } catch {
+    /* keep placeholder on failure */
+  } finally {
+    try {
+      doc?.destroy();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
 function renderMergeList() {
   const items = state.mergeItems;
+  const activeIds = new Set(items.map((x) => x.id));
+  for (const key of mergeThumbCache.keys()) {
+    if (!activeIds.has(key)) mergeThumbCache.delete(key);
+  }
+
   els.mergeCount.textContent = String(items.length);
   els.mergeCount.hidden = items.length === 0;
   els.btnMergeClear.disabled = items.length === 0;
@@ -1810,6 +1869,13 @@ function renderMergeList() {
     handle.className = "merge-handle";
     handle.title = "Drag to reorder";
     handle.textContent = "⋮⋮";
+
+    const thumb = document.createElement("div");
+    thumb.className = "merge-thumb";
+    const skeleton = document.createElement("div");
+    skeleton.className = "merge-thumb-skeleton";
+    thumb.append(skeleton);
+    renderMergeItemThumb(item, thumb);
 
     const info = document.createElement("div");
     info.className = "merge-item-info";
@@ -1858,7 +1924,7 @@ function renderMergeList() {
     });
 
     btns.append(up, down, remove);
-    row.append(handle, info, btns);
+    row.append(handle, thumb, info, btns);
 
     row.addEventListener("dragstart", (event) => {
       dragSourceId = item.id;

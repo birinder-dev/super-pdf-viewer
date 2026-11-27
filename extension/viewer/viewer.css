@@ -910,6 +910,39 @@ body.sidebar-collapsed .sidebar {
   cursor: grabbing;
 }
 
+.merge-thumb {
+  width: 44px;
+  height: 58px;
+  flex: none;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+}
+
+.merge-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.merge-thumb-skeleton {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    110deg,
+    var(--surface-2) 25%,
+    var(--surface-3) 45%,
+    var(--surface-2) 65%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.2s infinite;
+}
+
 .merge-item-info {
   flex: 1;
   min-width: 0;
