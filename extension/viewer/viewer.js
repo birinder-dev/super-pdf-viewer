@@ -725,7 +725,7 @@ async function renderThumb(page) {
   const token = state.token;
   try {
     if (page.isBlack) {
-      const cssWidth = 108;
+      const cssWidth = 180;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round(cssWidth * dpr));
@@ -741,7 +741,7 @@ async function renderThumb(page) {
     }
     const proxy = await state.doc.getPage(page.origNum ?? page.num);
     if (token !== state.token) return;
-    const cssWidth = 108;
+    const cssWidth = 180;
     const scale = cssWidth / page.baseW;
     const viewport = proxy.getViewport({ scale, rotation: 0 });
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1820,7 +1820,7 @@ async function renderMergeItemThumb(item, thumbEl) {
     const proxy = await doc.getPage(1);
     const base = proxy.getViewport({ scale: 1, rotation: 0 });
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const scale = (108 * dpr) / base.width;
+    const scale = (180 * dpr) / base.width;
     const viewport = proxy.getViewport({ scale, rotation: 0 });
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(viewport.width));
@@ -2029,6 +2029,51 @@ function wireUI() {
     localStorage.setItem("spv:sidebar", state.sidebarOpen ? "1" : "0");
     if (state.sidebarOpen) renderVisibleThumbs();
   });
+
+  const resizer = $("sidebarResizer");
+  const defaultSidebarW = parseInt(
+    getComputedStyle(document.documentElement).getPropertyValue("--sidebar-w"),
+    10,
+  ) || 264;
+  const maxSidebarW = () => Math.max(defaultSidebarW, Math.min(720, Math.floor(window.innerWidth * 0.6)));
+  const savedW = Number(localStorage.getItem("spv:sidebar-w") || 0);
+  if (savedW >= defaultSidebarW) {
+    document.documentElement.style.setProperty("--sidebar-w", `${Math.min(savedW, maxSidebarW())}px`);
+  }
+  if (resizer) {
+    let startX = 0;
+    let startW = defaultSidebarW;
+    resizer.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || !state.sidebarOpen) return;
+      event.preventDefault();
+      resizer.setPointerCapture(event.pointerId);
+      startX = event.clientX;
+      startW = els.sidebar.getBoundingClientRect().width;
+      document.body.classList.add("resizing-sidebar");
+    });
+    resizer.addEventListener("pointermove", (event) => {
+      if (!document.body.classList.contains("resizing-sidebar")) return;
+      const next = clamp(Math.round(startW + (event.clientX - startX)), defaultSidebarW, maxSidebarW());
+      document.documentElement.style.setProperty("--sidebar-w", `${next}px`);
+    });
+    const endResize = (event) => {
+      if (!document.body.classList.contains("resizing-sidebar")) return;
+      document.body.classList.remove("resizing-sidebar");
+      try {
+        resizer.releasePointerCapture(event.pointerId);
+      } catch {
+        /* ignore */
+      }
+      const w = Math.round(els.sidebar.getBoundingClientRect().width);
+      localStorage.setItem("spv:sidebar-w", String(w));
+      if (state.fit) {
+        const next = computeFitZoom(state.fit);
+        if (Math.abs(next - state.zoom) > 0.5) setZoom(next, { fit: state.fit });
+      }
+    };
+    resizer.addEventListener("pointerup", endResize);
+    resizer.addEventListener("pointercancel", endResize);
+  }
 
   $("btnTheme").addEventListener("click", toggleTheme);
   $("btnOpen").addEventListener("click", () => els.fileInput.click());
