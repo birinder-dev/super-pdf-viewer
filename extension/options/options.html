@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Super PDF Viewer — Settings</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <header class="hero">
+        <img src="../icons/icon128.png" alt="" width="56" height="56" />
+        <div>
+          <h1>Super PDF Viewer</h1>
+          <p class="muted">Settings for the tab you read PDFs in.</p>
+        </div>
+      </header>
+
+      <section class="card">
+        <div class="row">
+          <div>
+            <h2>Take over PDF tabs</h2>
+            <p class="muted">
+              Open <code>.pdf</code> links in the reader instead of Chrome's built-in viewer.
+            </p>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="intercept" checked />
+            <span></span>
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Appearance</h2>
+        <div class="row">
+          <div>
+            <h3>Theme</h3>
+            <p class="muted">Used when a document is opened.</p>
+          </div>
+          <select id="theme">
+            <option value="system">Match system</option>
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </div>
+        <div class="row">
+          <div>
+            <h3>Default zoom</h3>
+            <p class="muted">How a document is fitted when it opens.</p>
+          </div>
+          <select id="defaultZoom">
+            <option value="fit-width">Fit width</option>
+            <option value="fit-page">Fit page</option>
+            <option value="100">100%</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="card" id="fileAccessCard">
+        <div class="row">
+          <div>
+            <h2>Local files</h2>
+            <p class="muted" id="fileAccessState">Checking…</p>
+          </div>
+          <button id="openExtensions" class="btn">Open extension settings</button>
+        </div>
+        <p class="hint">
+          To read PDFs opened from Explorer (or dragged from a folder), turn on
+          <strong>Allow access to file URLs</strong> on the extension details page.
+          You can always use the <strong>Open</strong> button inside the reader without it.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>Shortcuts</h2>
+        <dl class="keys">
+          <div><dt>Ctrl / ⌘ + F</dt><dd>Find in document</dd></div>
+          <div><dt>Ctrl / ⌘ + O</dt><dd>Open a PDF</dd></div>
+          <div><dt>Ctrl / ⌘ + B</dt><dd>Toggle sidebar</dd></div>
+          <div><dt>+ / −</dt><dd>Zoom in / out</dd></div>
+          <div><dt>0</dt><dd>Reset zoom to 100%</dd></div>
+          <div><dt>Home / End</dt><dd>First / last page</dd></div>
+        </dl>
+      </section>
+
+      <footer class="foot muted">
+        Super PDF Viewer <span id="version"></span> · <span id="extId"></span>
+      </footer>
+    </main>
+    <script src="options.js" type="module"></script>
+  </body>
+</html>

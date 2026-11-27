@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Super PDF Viewer</title>
+    <link rel="stylesheet" href="viewer.css" />
+  </head>
+  <body>
+    <svg class="sprite" aria-hidden="true">
+      <symbol id="i-sidebar" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="16" rx="2.5" />
+        <path d="M9.5 4v16" />
+      </symbol>
+      <symbol id="i-chevron-left" viewBox="0 0 24 24">
+        <path d="m14.5 6-6 6 6 6" />
+      </symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24">
+        <path d="m9.5 6 6 6-6 6" />
+      </symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24">
+        <path d="m6 9.5 6 6 6-6" />
+      </symbol>
+      <symbol id="i-zoom-in" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="6.5" />
+        <path d="M20 20l-4.2-4.2M11 8.5v5M8.5 11h5" />
+      </symbol>
+      <symbol id="i-zoom-out" viewBox="0 0 24 24">
+        <circle cx="11" cy="11" r="6.5" />
+        <path d="M20 20l-4.2-4.2M8.5 11h5" />
+      </symbol>
+      <symbol id="i-fit-width" viewBox="0 0 24 24">
+        <path d="M3 6v12M21 6v12M6 12h12M6 12l3-3M6 12l3 3M18 12l-3-3M18 12l-3 3" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle cx="10.5" cy="10.5" r="6.5" />
+        <path d="M20 20l-4.4-4.4" />
+      </symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4" />
+      </symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24">
+        <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z" />
+      </symbol>
+      <symbol id="i-rotate" viewBox="0 0 24 24">
+        <path d="M20 11a8 8 0 1 0-2.3 6.1" />
+        <path d="M20 4.5V11h-6.4" />
+      </symbol>
+      <symbol id="i-download" viewBox="0 0 24 24">
+        <path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5" />
+        <path d="M4 16.5v2A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5v-2" />
+      </symbol>
+      <symbol id="i-print" viewBox="0 0 24 24">
+        <path d="M7 8V3.5h10V8" />
+        <rect x="4" y="8" width="16" height="8.5" rx="2" />
+        <path d="M7 14h10v6.5H7z" />
+      </symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24">
+        <path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2.5h6A2.5 2.5 0 0 1 20.5 10v7A2.5 2.5 0 0 1 18 19.5H6A2.5 2.5 0 0 1 3.5 17Z" />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24">
+        <path d="m6 6 12 12M18 6 6 18" />
+      </symbol>
+      <symbol id="i-thumbs" viewBox="0 0 24 24">
+        <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+        <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+        <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+        <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+      </symbol>
+      <symbol id="i-outline" viewBox="0 0 24 24">
+        <path d="M4 6h2M4 12h2M4 18h2M9 6h11M9 12h11M9 18h11" />
+      </symbol>
+      <symbol id="i-file" viewBox="0 0 24 24">
+        <path d="M6 3.5h7L19 9v11.5H6z" />
+        <path d="M13 3.5V9h6" />
+      </symbol>
+      <symbol id="i-arrow-up" viewBox="0 0 24 24">
+        <path d="M12 19V5M6.5 10.5 12 5l5.5 5.5" />
+      </symbol>
+      <symbol id="i-arrow-down" viewBox="0 0 24 24">
+        <path d="M12 5v14M6.5 13.5 12 19l5.5-5.5" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <path d="M12 3.5 21 20H3Z" />
+        <path d="M12 9v5M12 17.2v.3" />
+      </symbol>
+    </svg>
+
+    <div id="app">
+      <header class="toolbar">
+        <div class="tb-side">
+          <button class="icon-btn" id="btnSidebar" title="Toggle sidebar (Ctrl+B)" aria-label="Toggle sidebar">
+            <svg class="icon"><use href="#i-sidebar" /></svg>
+          </button>
+          <div class="doc">
+            <div class="doc-badge">PDF</div>
+            <div class="doc-text">
+              <div class="doc-title" id="docTitle">Super PDF Viewer</div>
+              <div class="doc-sub" id="docSub">Open a PDF to get started</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tb-center">
+          <button class="icon-btn needs-doc" id="btnPrevPage" title="Previous page" aria-label="Previous page">
+            <svg class="icon"><use href="#i-chevron-left" /></svg>
+          </button>
+          <div class="page-box needs-doc" title="Go to page">
+            <input id="pageInput" inputmode="numeric" value="1" aria-label="Page number" />
+            <span class="page-total">/ <span id="pageCount">0</span></span>
+          </div>
+          <button class="icon-btn needs-doc" id="btnNextPage" title="Next page" aria-label="Next page">
+            <svg class="icon"><use href="#i-chevron-right" /></svg>
+          </button>
+        </div>
+
+        <div class="tb-right">
+          <button class="icon-btn needs-doc" id="btnZoomOut" title="Zoom out (−)" aria-label="Zoom out">
+            <svg class="icon"><use href="#i-zoom-out" /></svg>
+          </button>
+          <button class="zoom-label needs-doc" id="zoomLabel" title="Reset zoom to 100%">100%</button>
+          <button class="icon-btn needs-doc" id="btnZoomIn" title="Zoom in (+)" aria-label="Zoom in">
+            <svg class="icon"><use href="#i-zoom-in" /></svg>
+          </button>
+          <button class="icon-btn needs-doc" id="btnFit" title="Fit width" aria-label="Fit width">
+            <svg class="icon"><use href="#i-fit-width" /></svg>
+          </button>
+
+          <span class="divider"></span>
+
+          <button class="icon-btn needs-doc" id="btnFind" title="Find in document (Ctrl+F)" aria-label="Find">
+            <svg class="icon"><use href="#i-search" /></svg>
+          </button>
+          <button class="icon-btn needs-doc" id="btnRotate" title="Rotate 90°" aria-label="Rotate">
+            <svg class="icon"><use href="#i-rotate" /></svg>
+          </button>
+          <button class="icon-btn" id="btnTheme" title="Toggle theme" aria-label="Toggle theme">
+            <svg class="icon icon-sun"><use href="#i-sun" /></svg>
+            <svg class="icon icon-moon"><use href="#i-moon" /></svg>
+          </button>
+          <button class="icon-btn needs-doc" id="btnPrint" title="Print (Ctrl+P)" aria-label="Print">
+            <svg class="icon"><use href="#i-print" /></svg>
+          </button>
+          <button class="icon-btn needs-doc" id="btnDownload" title="Download" aria-label="Download">
+            <svg class="icon"><use href="#i-download" /></svg>
+          </button>
+
+          <button class="btn-primary" id="btnOpen">
+            <svg class="icon"><use href="#i-folder" /></svg>
+            <span>Open</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="progress" id="progress" hidden><span id="progressBar"></span></div>
+
+      <div class="findbar" id="findbar" hidden>
+        <svg class="icon find-icon"><use href="#i-search" /></svg>
+        <input id="findInput" type="text" placeholder="Find in document" spellcheck="false" autocomplete="off" />
+        <span class="find-count" id="findCount">0/0</span>
+        <button class="icon-btn sm" id="findPrev" title="Previous match (Shift+Enter)" aria-label="Previous match">
+          <svg class="icon"><use href="#i-arrow-up" /></svg>
+        </button>
+        <button class="icon-btn sm" id="findNext" title="Next match (Enter)" aria-label="Next match">
+          <svg class="icon"><use href="#i-arrow-down" /></svg>
+        </button>
+        <button class="icon-btn sm" id="findClose" title="Close (Esc)" aria-label="Close find">
+          <svg class="icon"><use href="#i-close" /></svg>
+        </button>
+      </div>
+
+      <div class="body" id="body">
+        <aside class="sidebar" id="sidebar">
+          <div class="sidebar-tabs" role="tablist">
+            <button class="sidebar-tab active" data-tab="thumbs" role="tab">
+              <svg class="icon"><use href="#i-thumbs" /></svg>
+              <span>Pages</span>
+            </button>
+            <button class="sidebar-tab" data-tab="outline" role="tab">
+              <svg class="icon"><use href="#i-outline" /></svg>
+              <span>Outline</span>
+            </button>
+            <button class="sidebar-tab" data-tab="results" role="tab" id="resultsTab" hidden>
+              <svg class="icon"><use href="#i-search" /></svg>
+              <span>Results</span>
+              <em id="resultsCount">0</em>
+            </button>
+          </div>
+
+          <div class="panel active" id="panel-thumbs">
+            <div class="thumbs" id="thumbs"></div>
+          </div>
+          <div class="panel" id="panel-outline">
+            <div class="outline" id="outline"></div>
+          </div>
+          <div class="panel" id="panel-results">
+            <div class="results" id="results"></div>
+          </div>
+
+          <div class="sidebar-foot">
+            <span id="footInfo">No document</span>
+          </div>
+        </aside>
+
+        <main class="main" id="main">
+          <div class="scroller" id="scroller">
+            <div class="pages" id="pages"></div>
+          </div>
+
+          <div class="empty" id="empty">
+            <div class="empty-card">
+              <img src="../icons/icon128.png" alt="" width="72" height="72" class="empty-icon" />
+              <h1>Open a PDF</h1>
+              <p>Drop a file anywhere, or choose one from your computer.</p>
+              <button class="btn-primary lg" id="emptyOpen">
+                <svg class="icon"><use href="#i-folder" /></svg>
+                <span>Choose a PDF</span>
+              </button>
+              <div class="empty-tips">
+                <div>
+                  <strong>PDF tabs</strong>
+                  Links ending in <code>.pdf</code> open here automatically.
+                </div>
+                <div>
+                  <strong>Local files</strong>
+                  Enable file access in settings to open PDFs from Explorer.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="loading" id="loading" hidden>
+            <div class="spinner"></div>
+            <div class="loading-text" id="loadingText">Opening document…</div>
+            <div class="loading-sub" id="loadingSub"></div>
+          </div>
+
+          <div class="error" id="error" hidden>
+            <div class="error-card">
+              <div class="error-icon"><svg class="icon"><use href="#i-alert" /></svg></div>
+              <h2>Couldn't open this document</h2>
+              <p id="errorMsg">Something went wrong.</p>
+              <div class="error-actions">
+                <button class="btn-primary" id="errorOpen">Open a file</button>
+                <button class="btn-ghost" id="errorSettings" hidden>Extension settings</button>
+                <button class="btn-ghost" id="errorRetry" hidden>Try again</button>
+              </div>
+              <p class="error-hint" id="errorHint" hidden>
+                Tip: on <code>chrome://extensions</code>, open Super PDF Viewer's details and turn on
+                <strong>Allow access to file URLs</strong>.
+              </p>
+            </div>
+          </div>
+
+          <div class="drop" id="drop" hidden>
+            <div class="drop-inner">
+              <svg class="icon"><use href="#i-file" /></svg>
+              <strong>Drop to open</strong>
+              <span>PDF files only</span>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <dialog class="dialog" id="passwordDialog">
+      <form method="dialog" id="passwordForm">
+        <h2>Password required</h2>
+        <p class="muted" id="passwordMsg">This document is protected.</p>
+        <input type="password" id="passwordInput" placeholder="Password" autocomplete="off" />
+        <div class="dialog-actions">
+          <button type="button" class="btn-ghost" id="passwordCancel">Cancel</button>
+          <button type="submit" class="btn-primary">Unlock</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="toast" id="toast" hidden></div>
+
+    <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden />
+
+    <script type="module" src="viewer.js"></script>
+  </body>
+</html>

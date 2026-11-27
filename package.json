@@ -1,0 +1,17 @@
+{
+  "name": "super-pdf-viewer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A fast, custom PDF reader that takes over PDF tabs in Chrome.",
+  "scripts": {
+    "vendor": "node scripts/vendor-pdfjs.mjs",
+    "icons": "node scripts/make-icons.mjs",
+    "sample": "node scripts/make-sample-pdf.mjs",
+    "build": "npm run vendor && npm run icons",
+    "package": "powershell -NoProfile -Command \"if (Test-Path dist) { Remove-Item dist -Recurse -Force }; New-Item -ItemType Directory dist | Out-Null; Copy-Item extension dist/extension -Recurse; Compress-Archive -Path dist/extension/* -DestinationPath dist/super-pdf-viewer.zip -Force\""
+  },
+  "dependencies": {
+    "pdfjs-dist": "^6.5.438"
+  }
+}
