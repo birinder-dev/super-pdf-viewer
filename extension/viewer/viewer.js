@@ -13,6 +13,8 @@ import {
   removeMergeItem,
   reorderMergeItems,
   clearMergeItems,
+  saveSessionFile,
+  getSessionFile,
 } from "./merge-store.js";
 
 /* ------------------------------------------------------------------ setup */
@@ -1218,6 +1220,11 @@ async function openUrl(url, { history = false } = {}) {
     location.hash = url;
     return;
   }
+  try {
+    sessionStorage.removeItem("spv:sessionFileId");
+  } catch {
+    /* ignore */
+  }
   await openSource(
     { url },
     {
@@ -1231,7 +1238,7 @@ async function openUrl(url, { history = false } = {}) {
   );
 }
 
-async function openFile(file) {
+async function openFile(file, { persistSession = true } = {}) {
   if (!file) return;
   if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") {
     showToast("That file doesn't look like a PDF.");
@@ -1243,6 +1250,28 @@ async function openFile(file) {
   } catch {
     showToast("Couldn't read that file.");
     return;
+  }
+  if (persistSession) {
+    try {
+      let sid = sessionStorage.getItem("spv:sessionFileId");
+      if (!sid) {
+        sid = typeof crypto?.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `tab-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        sessionStorage.setItem("spv:sessionFileId", sid);
+      }
+      await saveSessionFile(sid, {
+        name: file.name,
+        size: file.size,
+        lastModified: file.lastModified,
+        bytes: new Uint8Array(data.slice(0)),
+      });
+    } catch {
+      /* ignore session persistence errors */
+    }
+  }
+  if (location.hash) {
+    history.replaceState(null, "", location.pathname + location.search);
   }
   await openSource(
     { data },
@@ -2296,6 +2325,22 @@ async function init() {
   const raw = location.hash.slice(1);
   if (raw) {
     openUrl(raw);
+  } else {
+    try {
+      const sid = sessionStorage.getItem("spv:sessionFileId");
+      if (sid) {
+        const record = await getSessionFile(sid);
+        if (record?.bytes) {
+          const restored = new File([record.bytes], record.name || "document.pdf", {
+            type: "application/pdf",
+            lastModified: record.lastModified || Date.now(),
+          });
+          await openFile(restored, { persistSession: false });
+        }
+      }
+    } catch {
+      /* ignore session restore errors */
+    }
   }
 
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {

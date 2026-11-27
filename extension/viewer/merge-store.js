@@ -1,6 +1,7 @@
 const DB_NAME = "super-pdf-viewer-merge";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = "items";
+const SESSION_STORE = "sessionFiles";
 
 function openDb() {
   return new Promise((resolve, reject) => {
@@ -10,6 +11,9 @@ function openDb() {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME, { keyPath: "id" });
+      }
+      if (!db.objectStoreNames.contains(SESSION_STORE)) {
+        db.createObjectStore(SESSION_STORE, { keyPath: "id" });
       }
     };
 
@@ -157,6 +161,45 @@ export async function clearMergeItems() {
     const store = tx.objectStore(STORE_NAME);
     store.clear();
     await transactionDone(tx);
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Saves the current tab's opened local file so reloading the tab restores it.
+ */
+export async function saveSessionFile(id, { name, size, lastModified, bytes }) {
+  const db = await openDb();
+  try {
+    const tx = db.transaction(SESSION_STORE, "readwrite");
+    const store = tx.objectStore(SESSION_STORE);
+    store.put({
+      id,
+      name: String(name || "document.pdf"),
+      size: Number(size) || 0,
+      lastModified: Number(lastModified) || 0,
+      bytes: normalizeBytes(bytes),
+      savedAt: Date.now(),
+    });
+    await transactionDone(tx);
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Loads a previously saved tab session file by id.
+ */
+export async function getSessionFile(id) {
+  if (!id) return null;
+  const db = await openDb();
+  try {
+    const tx = db.transaction(SESSION_STORE, "readonly");
+    const store = tx.objectStore(SESSION_STORE);
+    const item = await requestToPromise(store.get(id));
+    await transactionDone(tx);
+    return item || null;
   } finally {
     db.close();
   }
