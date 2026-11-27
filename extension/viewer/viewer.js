@@ -1,4 +1,18 @@
 import * as pdfjsLib from "../vendor/pdfjs/pdf.mjs";
+import {
+  buildEditedPdfBytes,
+  extractSinglePageBytes,
+  mergePdfItems,
+  getPdfPageCount,
+  triggerPdfDownload,
+} from "./pdf-ops.js";
+import {
+  getMergeItems,
+  addMergeItem,
+  removeMergeItem,
+  reorderMergeItems,
+  clearMergeItems,
+} from "./merge-store.js";
 
 /* ------------------------------------------------------------------ setup */
 
@@ -53,6 +67,20 @@ const els = {
   passwordForm: $("passwordForm"),
   passwordInput: $("passwordInput"),
   passwordMsg: $("passwordMsg"),
+  btnUndo: $("btnUndo"),
+  btnRedo: $("btnRedo"),
+  btnDeletePage: $("btnDeletePage"),
+  btnSaveToMerge: $("btnSaveToMerge"),
+  btnDownload: $("btnDownload"),
+  mergeTab: $("mergeTab"),
+  mergeCount: $("mergeCount"),
+  mergeList: $("mergeList"),
+  mergeFileInput: $("mergeFileInput"),
+  btnMergeAddDoc: $("btnMergeAddDoc"),
+  btnMergeAddPage: $("btnMergeAddPage"),
+  btnMergeAddFile: $("btnMergeAddFile"),
+  btnMergeClear: $("btnMergeClear"),
+  btnMergeDownload: $("btnMergeDownload"),
 };
 
 const state = {
@@ -61,6 +89,12 @@ const state = {
   numPages: 0,
   dims: [],
   pages: [],
+  pageOrder: [],
+  undoStack: [],
+  redoStack: [],
+  selectedPage: 1,
+  sourceBytes: null,
+  mergeItems: [],
   url: null,
   file: null,
   fileName: "document.pdf",
@@ -372,7 +406,7 @@ function pumpRenderQueue() {
 async function getTextContent(page) {
   if (!page.textContentPromise) {
     page.textContentPromise = state.doc
-      .getPage(page.num)
+      .getPage(page.origNum ?? page.num)
       .then((proxy) => proxy.getTextContent());
   }
   return page.textContentPromise;
@@ -390,7 +424,7 @@ async function renderPage(page) {
   const renderId = (page.renderId || 0) + 1;
   page.renderId = renderId;
   try {
-    const proxy = await doc.getPage(page.num);
+    const proxy = await doc.getPage(page.origNum ?? page.num);
     if (token !== state.token || scale !== state.scale || rotation !== state.rotation) return;
 
     const viewport = proxy.getViewport({ scale, rotation });
@@ -519,10 +553,15 @@ async function resolveDestination(dest) {
     }
     if (!Array.isArray(destination) || !destination.length) return null;
     const ref = destination[0];
-    if (typeof ref === "number") return clamp(ref + 1, 1, state.numPages);
-    if (ref && typeof ref === "object") {
-      const index = await state.doc.getPageIndex(ref);
-      return clamp(index + 1, 1, state.numPages);
+    let origNum = null;
+    if (typeof ref === "number") origNum = ref + 1;
+    else if (ref && typeof ref === "object") {
+      origNum = (await state.doc.getPageIndex(ref)) + 1;
+    }
+    if (origNum != null) {
+      const idx = state.pageOrder.indexOf(origNum);
+      if (idx !== -1) return idx + 1;
+      return clamp(origNum, 1, state.numPages);
     }
   } catch {
     /* broken destination */
@@ -591,8 +630,22 @@ function buildThumbs() {
     number.className = "thumb-num";
     number.textContent = String(page.num);
 
-    button.append(skeleton, number);
-    button.addEventListener("click", () => goToPage(page.num));
+    const del = document.createElement("span");
+    del.className = "thumb-delete";
+    del.title = "Delete page (Del)";
+    del.setAttribute("role", "button");
+    del.setAttribute("aria-label", `Delete page ${page.num}`);
+    del.innerHTML = '<svg class="icon"><use href="#i-trash"></use></svg>';
+    del.addEventListener("click", (event) => {
+      event.stopPropagation();
+      deletePageAt(page.num);
+    });
+
+    button.append(skeleton, number, del);
+    button.addEventListener("click", () => {
+      selectPage(page.num);
+      goToPage(page.num);
+    });
     page.thumbEl = button;
     fragment.append(button);
     thumbObserver.observe(button);
@@ -628,7 +681,7 @@ async function renderThumb(page) {
   page.thumbRendering = true;
   const token = state.token;
   try {
-    const proxy = await state.doc.getPage(page.num);
+    const proxy = await state.doc.getPage(page.origNum ?? page.num);
     if (token !== state.token) return;
     const cssWidth = 108;
     const scale = cssWidth / page.baseW;
@@ -673,10 +726,12 @@ function renderVisibleThumbs() {
 
 function markActiveThumb() {
   if (!state.pages.length) return;
-  const previous = els.thumbs.querySelector(".thumb.active");
-  previous?.classList.remove("active");
-  const page = state.pages[state.currentPage - 1];
-  page?.thumbEl?.classList.add("active");
+  els.thumbs.querySelector(".thumb.active")?.classList.remove("active");
+  els.thumbs.querySelector(".thumb.selected")?.classList.remove("selected");
+  const activePage = state.pages[state.currentPage - 1];
+  activePage?.thumbEl?.classList.add("active");
+  const selectedPage = state.pages[state.selectedPage - 1];
+  selectedPage?.thumbEl?.classList.add("selected");
 }
 
 function scrollThumbIntoView() {
@@ -1078,6 +1133,11 @@ function resetViewer() {
   state.numPages = 0;
   state.pages = [];
   state.dims = [];
+  state.pageOrder = [];
+  state.undoStack = [];
+  state.redoStack = [];
+  state.selectedPage = 1;
+  state.sourceBytes = null;
   state.matches = [];
   state.matchIndex = -1;
   state.query = "";
@@ -1085,6 +1145,7 @@ function resetViewer() {
   state.currentPage = 1;
   state.rotation = 0;
   state.currentRange = null;
+  updateEditUI();
   findHighlight.clear();
   findCurrentHighlight.clear();
   renderQueue.length = 0;
@@ -1246,6 +1307,11 @@ async function setupDocument(doc, token, meta) {
 
   if (token !== state.token) return;
   state.dims = dims;
+  state.pageOrder = Array.from({ length: doc.numPages }, (_, i) => i + 1);
+  state.undoStack = [];
+  state.redoStack = [];
+  state.selectedPage = 1;
+  state.sourceBytes = null;
   state.fileName = title;
   state.rotation = 0;
   state.currentPage = 1;
@@ -1295,6 +1361,7 @@ async function setupDocument(doc, token, meta) {
   els.loading.hidden = true;
   els.progress.hidden = true;
   updatePageUI();
+  updateEditUI();
   renderVisiblePages();
 }
 
@@ -1302,9 +1369,13 @@ function buildPages() {
   els.pages.replaceChildren();
   state.pages = [];
   const fragment = document.createDocumentFragment();
+  const order = state.pageOrder;
+  state.numPages = order.length;
 
-  for (let num = 1; num <= state.numPages; num++) {
-    const dims = state.dims[num - 1];
+  for (let i = 0; i < order.length; i++) {
+    const num = i + 1;
+    const origNum = order[i];
+    const dims = state.dims[origNum - 1];
     const el = document.createElement("div");
     el.className = "page";
     el.dataset.page = String(num);
@@ -1317,6 +1388,7 @@ function buildPages() {
 
     const page = {
       num,
+      origNum,
       el,
       baseW: dims.w,
       baseH: dims.h,
@@ -1341,6 +1413,7 @@ function buildPages() {
     };
 
     el.__page = page;
+    el.addEventListener("click", () => selectPage(page.num));
     state.pages.push(page);
     fragment.append(el);
     pageObserver.observe(el);
@@ -1429,8 +1502,19 @@ function promptPassword(reason, updatePassword) {
 
 /* ------------------------------------------------------------------- zoom */
 
-function downloadDocument() {
+async function downloadDocument() {
   if (!state.doc) return;
+  const baseName = state.fileName.replace(/\.pdf$/i, "");
+  if (isDocEdited()) {
+    try {
+      const bytes = await getActivePdfBytes();
+      triggerPdfDownload(bytes, `${baseName}-edited.pdf`);
+      showToast("Downloaded edited PDF");
+    } catch (error) {
+      showToast(error?.message || "Could not build edited PDF.");
+    }
+    return;
+  }
   if (state.file) {
     const url = URL.createObjectURL(state.file);
     const link = document.createElement("a");
@@ -1471,6 +1555,323 @@ async function printDocument() {
     window.print();
   } finally {
     els.loading.hidden = wasHidden;
+  }
+}
+
+/* ---------------------------------------------------------- edit & merge */
+
+function isDocEdited() {
+  if (!state.doc) return false;
+  if (state.pageOrder.length !== state.doc.numPages) return true;
+  return state.pageOrder.some((v, i) => v !== i + 1);
+}
+
+async function getSourceBytes() {
+  if (state.sourceBytes) return state.sourceBytes;
+  if (!state.doc) throw new Error("No document loaded.");
+  const data = await state.doc.getData();
+  state.sourceBytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+  return state.sourceBytes;
+}
+
+async function getActivePdfBytes() {
+  const raw = await getSourceBytes();
+  if (!isDocEdited()) return raw;
+  return buildEditedPdfBytes(raw, state.pageOrder);
+}
+
+function selectPage(num) {
+  if (!state.pages.length) return;
+  state.selectedPage = clamp(num, 1, state.pages.length);
+  markActiveThumb();
+  updateEditUI();
+}
+
+function updateEditUI() {
+  const hasDoc = Boolean(state.doc);
+  els.btnUndo.disabled = !hasDoc || state.undoStack.length === 0;
+  els.btnRedo.disabled = !hasDoc || state.redoStack.length === 0;
+  els.btnDeletePage.disabled = !hasDoc || state.pageOrder.length <= 1;
+  els.btnSaveToMerge.disabled = !hasDoc;
+  els.btnMergeAddDoc.disabled = !hasDoc;
+  els.btnMergeAddPage.disabled = !hasDoc;
+  els.btnDownload.title = isDocEdited() ? "Download edited PDF" : "Download";
+}
+
+function rebuildActivePages() {
+  renderQueue.length = 0;
+  thumbQueue.length = 0;
+  for (const page of state.pages) {
+    try {
+      page.renderTask?.cancel();
+    } catch {
+      /* ignore */
+    }
+  }
+  state.currentPage = clamp(state.selectedPage, 1, state.pageOrder.length);
+  state.selectedPage = state.currentPage;
+
+  buildPages();
+  buildThumbs();
+
+  els.pageCount.textContent = String(state.numPages);
+  els.footInfo.textContent = `${state.numPages} page${state.numPages === 1 ? "" : "s"}${isDocEdited() ? " (edited)" : ""}`;
+  els.docSub.textContent = `${state.numPages} page${state.numPages === 1 ? "" : "s"}${isDocEdited() ? " · edited" : ""}`;
+
+  if (state.fit) {
+    state.zoom = computeFitZoom(state.fit, state.currentPage);
+    state.scale = (state.zoom / 100) * PDF_TO_CSS;
+  }
+  layout({ anchor: false });
+  goToPage(state.currentPage, { smooth: false });
+  renderVisiblePages();
+  renderVisibleThumbs();
+  updatePageUI();
+  updateEditUI();
+}
+
+function deletePageAt(targetNum = state.selectedPage) {
+  if (!state.doc) return;
+  if (state.pageOrder.length <= 1) {
+    showToast("Cannot delete the last remaining page.");
+    return;
+  }
+  const idx = clamp(targetNum, 1, state.pageOrder.length) - 1;
+  state.undoStack.push({
+    pageOrder: [...state.pageOrder],
+    selectedPage: state.selectedPage,
+  });
+  state.redoStack = [];
+  state.pageOrder.splice(idx, 1);
+  state.selectedPage = clamp(idx + 1, 1, state.pageOrder.length);
+  rebuildActivePages();
+  showToast(`Deleted page ${idx + 1} (Ctrl+Z to undo)`);
+}
+
+function undoEdit() {
+  if (!state.doc || !state.undoStack.length) return;
+  state.redoStack.push({
+    pageOrder: [...state.pageOrder],
+    selectedPage: state.selectedPage,
+  });
+  const snap = state.undoStack.pop();
+  state.pageOrder = snap.pageOrder;
+  state.selectedPage = snap.selectedPage;
+  rebuildActivePages();
+  showToast("Undid page change");
+}
+
+function redoEdit() {
+  if (!state.doc || !state.redoStack.length) return;
+  state.undoStack.push({
+    pageOrder: [...state.pageOrder],
+    selectedPage: state.selectedPage,
+  });
+  const snap = state.redoStack.pop();
+  state.pageOrder = snap.pageOrder;
+  state.selectedPage = snap.selectedPage;
+  rebuildActivePages();
+  showToast("Redid page change");
+}
+
+async function refreshMergeList() {
+  try {
+    state.mergeItems = await getMergeItems();
+  } catch (error) {
+    console.warn("Could not load merge queue", error);
+    state.mergeItems = [];
+  }
+  renderMergeList();
+}
+
+function renderMergeList() {
+  const items = state.mergeItems;
+  els.mergeCount.textContent = String(items.length);
+  els.mergeCount.hidden = items.length === 0;
+  els.btnMergeClear.disabled = items.length === 0;
+  els.btnMergeDownload.disabled = items.length === 0;
+
+  els.mergeList.replaceChildren();
+  if (!items.length) {
+    const empty = document.createElement("div");
+    empty.className = "merge-empty";
+    empty.textContent = "No PDFs queued. Save the current PDF, add a single page, or pick files to merge.";
+    els.mergeList.append(empty);
+    return;
+  }
+
+  let dragSourceId = null;
+
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const row = document.createElement("div");
+    row.className = "merge-item";
+    row.draggable = true;
+    row.dataset.id = item.id;
+
+    const handle = document.createElement("span");
+    handle.className = "merge-handle";
+    handle.title = "Drag to reorder";
+    handle.textContent = "⋮⋮";
+
+    const info = document.createElement("div");
+    info.className = "merge-item-info";
+
+    const title = document.createElement("div");
+    title.className = "merge-item-title";
+    title.textContent = item.name;
+    title.title = item.name;
+
+    const meta = document.createElement("div");
+    meta.className = "merge-item-meta";
+    const badge = document.createElement("span");
+    badge.className = "merge-item-badge";
+    badge.textContent = `${item.pageCount}p`;
+    meta.append(badge);
+
+    info.append(title, meta);
+
+    const btns = document.createElement("div");
+    btns.className = "merge-item-btns";
+
+    const up = document.createElement("button");
+    up.type = "button";
+    up.className = "icon-btn sm";
+    up.title = "Move up";
+    up.disabled = i === 0;
+    up.innerHTML = '<svg class="icon"><use href="#i-arrow-up"></use></svg>';
+    up.addEventListener("click", () => moveMergeItem(item.id, -1));
+
+    const down = document.createElement("button");
+    down.type = "button";
+    down.className = "icon-btn sm";
+    down.title = "Move down";
+    down.disabled = i === items.length - 1;
+    down.innerHTML = '<svg class="icon"><use href="#i-arrow-down"></use></svg>';
+    down.addEventListener("click", () => moveMergeItem(item.id, 1));
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "icon-btn sm merge-remove";
+    remove.title = "Remove";
+    remove.innerHTML = '<svg class="icon"><use href="#i-close"></use></svg>';
+    remove.addEventListener("click", async () => {
+      await removeMergeItem(item.id);
+      await refreshMergeList();
+    });
+
+    btns.append(up, down, remove);
+    row.append(handle, info, btns);
+
+    row.addEventListener("dragstart", (event) => {
+      dragSourceId = item.id;
+      row.classList.add("dragging");
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", item.id);
+    });
+    row.addEventListener("dragend", () => {
+      dragSourceId = null;
+      row.classList.remove("dragging");
+      els.mergeList.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
+    });
+    row.addEventListener("dragover", (event) => {
+      if (!dragSourceId || dragSourceId === item.id) return;
+      event.preventDefault();
+      row.classList.add("drag-over");
+    });
+    row.addEventListener("dragleave", () => {
+      row.classList.remove("drag-over");
+    });
+    row.addEventListener("drop", async (event) => {
+      event.preventDefault();
+      row.classList.remove("drag-over");
+      if (!dragSourceId || dragSourceId === item.id) return;
+      const ids = state.mergeItems.map((x) => x.id);
+      const from = ids.indexOf(dragSourceId);
+      const to = ids.indexOf(item.id);
+      if (from === -1 || to === -1) return;
+      ids.splice(from, 1);
+      ids.splice(to, 0, dragSourceId);
+      await reorderMergeItems(ids);
+      await refreshMergeList();
+    });
+
+    els.mergeList.append(row);
+  }
+}
+
+async function moveMergeItem(id, delta) {
+  const ids = state.mergeItems.map((x) => x.id);
+  const idx = ids.indexOf(id);
+  const next = idx + delta;
+  if (idx === -1 || next < 0 || next >= ids.length) return;
+  [ids[idx], ids[next]] = [ids[next], ids[idx]];
+  await reorderMergeItems(ids);
+  await refreshMergeList();
+}
+
+async function saveCurrentToMerge() {
+  if (!state.doc) return;
+  try {
+    const bytes = await getActivePdfBytes();
+    const baseName = state.fileName.replace(/\.pdf$/i, "");
+    const label = isDocEdited() ? `${baseName} (edited).pdf` : `${baseName}.pdf`;
+    await addMergeItem({ name: label, bytes, pageCount: state.pageOrder.length });
+    await refreshMergeList();
+    setTab("merge");
+    if (!state.sidebarOpen) $("btnSidebar").click();
+    showToast(`Saved "${label}" to Merge sidebar`);
+  } catch (error) {
+    showToast(error?.message || "Could not save PDF to Merge.");
+  }
+}
+
+async function addCurrentPageToMerge() {
+  if (!state.doc) return;
+  try {
+    const raw = await getSourceBytes();
+    const origNum = state.pageOrder[state.selectedPage - 1];
+    const bytes = await extractSinglePageBytes(raw, origNum);
+    const baseName = state.fileName.replace(/\.pdf$/i, "");
+    const label = `${baseName} (p. ${state.selectedPage}).pdf`;
+    await addMergeItem({ name: label, bytes, pageCount: 1 });
+    await refreshMergeList();
+    setTab("merge");
+    if (!state.sidebarOpen) $("btnSidebar").click();
+    showToast(`Added page ${state.selectedPage} to Merge sidebar`);
+  } catch (error) {
+    showToast(error?.message || "Could not add page to Merge.");
+  }
+}
+
+async function addFilesToMerge(fileList) {
+  const files = [...fileList].filter(
+    (f) => /\.pdf$/i.test(f.name) || f.type === "application/pdf",
+  );
+  if (!files.length) return;
+  for (const file of files) {
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const pageCount = await getPdfPageCount(bytes);
+      await addMergeItem({ name: file.name, bytes, pageCount });
+    } catch {
+      showToast(`Skipped "${file.name}" (invalid PDF).`);
+    }
+  }
+  await refreshMergeList();
+  setTab("merge");
+}
+
+async function downloadMergedPdf() {
+  if (!state.mergeItems.length) return;
+  try {
+    const merged = await mergePdfItems(state.mergeItems);
+    triggerPdfDownload(merged, "merged.pdf");
+    await clearMergeItems();
+    await refreshMergeList();
+    showToast("Downloaded merged PDF and cleared Merge list");
+  } catch (error) {
+    showToast(error?.message || "Could not merge PDFs.");
   }
 }
 
@@ -1549,6 +1950,25 @@ function wireUI() {
 
   $("btnDownload").addEventListener("click", downloadDocument);
   $("btnPrint").addEventListener("click", printDocument);
+  els.btnUndo.addEventListener("click", undoEdit);
+  els.btnRedo.addEventListener("click", redoEdit);
+  els.btnDeletePage.addEventListener("click", () => deletePageAt(state.selectedPage));
+  els.btnSaveToMerge.addEventListener("click", saveCurrentToMerge);
+  els.btnMergeAddDoc.addEventListener("click", saveCurrentToMerge);
+  els.btnMergeAddPage.addEventListener("click", addCurrentPageToMerge);
+  els.btnMergeAddFile.addEventListener("click", () => els.mergeFileInput.click());
+  els.mergeFileInput.addEventListener("change", () => {
+    const files = els.mergeFileInput.files;
+    if (files?.length) addFilesToMerge(files);
+    els.mergeFileInput.value = "";
+  });
+  els.btnMergeClear.addEventListener("click", async () => {
+    await clearMergeItems();
+    await refreshMergeList();
+    showToast("Cleared Merge list");
+  });
+  els.btnMergeDownload.addEventListener("click", downloadMergedPdf);
+  window.addEventListener("focus", refreshMergeList);
 
   document.querySelectorAll(".sidebar-tab").forEach((tab) => {
     tab.addEventListener("click", () => setTab(tab.dataset.tab));
@@ -1649,6 +2069,7 @@ function onScroll() {
   }
   if (num !== state.currentPage) {
     state.currentPage = num;
+    state.selectedPage = num;
     updatePageUI();
     scrollThumbIntoView();
     if (state.fit === "width") {
@@ -1700,6 +2121,29 @@ function onKeyDown(event) {
   }
   if (typing) return;
 
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") {
+    if (state.doc) {
+      event.preventDefault();
+      undoEdit();
+    }
+    return;
+  }
+  if (
+    (event.ctrlKey || event.metaKey) &&
+    (event.key.toLowerCase() === "y" || (event.shiftKey && event.key.toLowerCase() === "z"))
+  ) {
+    if (state.doc) {
+      event.preventDefault();
+      redoEdit();
+    }
+    return;
+  }
+  if (event.key === "Delete" && state.doc) {
+    event.preventDefault();
+    deletePageAt(state.selectedPage);
+    return;
+  }
+
   if (event.key === "Escape") {
     if (!els.findbar.hidden) closeFind();
     return;
@@ -1744,7 +2188,9 @@ async function init() {
 
   wireUI();
   updateFindUI();
+  updateEditUI();
   showEmpty();
+  refreshMergeList();
 
   const raw = location.hash.slice(1);
   if (raw) {

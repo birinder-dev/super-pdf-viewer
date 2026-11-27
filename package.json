@@ -5,13 +5,14 @@
   "type": "module",
   "description": "A fast, custom PDF reader that takes over PDF tabs in Chrome.",
   "scripts": {
-    "vendor": "node scripts/vendor-pdfjs.mjs",
+    "vendor": "node scripts/vendor-pdfjs.mjs && node scripts/vendor-pdflib.mjs",
     "icons": "node scripts/make-icons.mjs",
     "sample": "node scripts/make-sample-pdf.mjs",
     "build": "npm run vendor && npm run icons",
     "package": "powershell -NoProfile -Command \"if (Test-Path dist) { Remove-Item dist -Recurse -Force }; New-Item -ItemType Directory dist | Out-Null; Copy-Item extension dist/extension -Recurse; Compress-Archive -Path dist/extension/* -DestinationPath dist/super-pdf-viewer.zip -Force\""
   },
   "dependencies": {
+    "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438"
   }
 }

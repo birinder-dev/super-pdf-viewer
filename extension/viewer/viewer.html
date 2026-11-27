@@ -85,6 +85,31 @@
         <path d="M12 3.5 21 20H3Z" />
         <path d="M12 9v5M12 17.2v.3" />
       </symbol>
+      <symbol id="i-undo" viewBox="0 0 24 24">
+        <path d="M9 14 4 9l5-5" />
+        <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+      </symbol>
+      <symbol id="i-redo" viewBox="0 0 24 24">
+        <path d="m15 14 5-5-5-5" />
+        <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+      </symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24">
+        <path d="M4 7h16" />
+        <path d="M9 7V4.5h6V7" />
+        <path d="M6.5 7l1 12.5a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.5-1.5l1-12.5" />
+        <path d="M10 11v5.5M14 11v5.5" />
+      </symbol>
+      <symbol id="i-merge" viewBox="0 0 24 24">
+        <path d="m12 3.5 8.5 4.5L12 12.5 3.5 8Z" />
+        <path d="m3.5 12 8.5 4.5 8.5-4.5" />
+        <path d="m3.5 16 8.5 4.5 8.5-4.5" />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M12 5v14M5 12h14" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="m5 12.5 4.5 4.5L19 7" />
+      </symbol>
     </svg>
 
     <div id="app">
@@ -125,6 +150,21 @@
           </button>
           <button class="icon-btn needs-doc" id="btnFit" title="Fit width" aria-label="Fit width">
             <svg class="icon"><use href="#i-fit-width" /></svg>
+          </button>
+
+          <span class="divider"></span>
+
+          <button class="icon-btn needs-doc" id="btnUndo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled>
+            <svg class="icon"><use href="#i-undo" /></svg>
+          </button>
+          <button class="icon-btn needs-doc" id="btnRedo" title="Redo (Ctrl+Y)" aria-label="Redo" disabled>
+            <svg class="icon"><use href="#i-redo" /></svg>
+          </button>
+          <button class="icon-btn needs-doc" id="btnDeletePage" title="Delete selected page (Del)" aria-label="Delete selected page" disabled>
+            <svg class="icon"><use href="#i-trash" /></svg>
+          </button>
+          <button class="icon-btn needs-doc" id="btnSaveToMerge" title="Save updated PDF to Merge sidebar" aria-label="Save updated PDF to Merge sidebar">
+            <svg class="icon"><use href="#i-merge" /></svg>
           </button>
 
           <span class="divider"></span>
@@ -181,6 +221,11 @@
               <svg class="icon"><use href="#i-outline" /></svg>
               <span>Outline</span>
             </button>
+            <button class="sidebar-tab" data-tab="merge" role="tab" id="mergeTab">
+              <svg class="icon"><use href="#i-merge" /></svg>
+              <span>Merge</span>
+              <em id="mergeCount" hidden>0</em>
+            </button>
             <button class="sidebar-tab" data-tab="results" role="tab" id="resultsTab" hidden>
               <svg class="icon"><use href="#i-search" /></svg>
               <span>Results</span>
@@ -193,6 +238,20 @@
           </div>
           <div class="panel" id="panel-outline">
             <div class="outline" id="outline"></div>
+          </div>
+          <div class="panel" id="panel-merge">
+            <div class="merge-actions">
+              <button class="btn-ghost sm needs-doc" id="btnMergeAddDoc" title="Save current PDF to Merge list">Add PDF</button>
+              <button class="btn-ghost sm needs-doc" id="btnMergeAddPage" title="Add current page to Merge list">+ Page</button>
+              <button class="btn-ghost sm" id="btnMergeAddFile" title="Add PDF file(s) from computer">+ File</button>
+            </div>
+            <div class="merge-list" id="mergeList">
+              <div class="merge-empty">Add PDFs or pages to merge them into a single document.</div>
+            </div>
+            <div class="merge-foot">
+              <button class="btn-ghost sm" id="btnMergeClear" disabled>Clear</button>
+              <button class="btn-primary sm" id="btnMergeDownload" disabled>Download Merged</button>
+            </div>
           </div>
           <div class="panel" id="panel-results">
             <div class="results" id="results"></div>
@@ -279,6 +338,7 @@
     <div class="toast" id="toast" hidden></div>
 
     <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden />
+    <input type="file" id="mergeFileInput" accept="application/pdf,.pdf" multiple hidden />
 
     <script type="module" src="viewer.js"></script>
   </body>
