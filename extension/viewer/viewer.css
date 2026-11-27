@@ -220,12 +220,11 @@ select:focus-visible {
   width: 30px;
   height: 34px;
   border-radius: 6px;
-  background: linear-gradient(150deg, #6366f1, #8b5cf6);
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-fg);
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.04em;
-  box-shadow: 0 3px 10px rgba(99, 102, 241, 0.35);
   flex: none;
 }
 
@@ -256,16 +255,16 @@ select:focus-visible {
   gap: 4px;
   height: 30px;
   padding: 0 8px;
-  border: 1px solid transparent;
+  border: 1px solid var(--border);
   border-radius: 8px;
+  background: var(--surface-2);
   color: var(--muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
-.page-box:hover {
-  border-color: var(--border);
-  background: var(--surface-2);
+.page-box:focus-within {
+  border-color: var(--accent);
 }
 
 .page-box input {
@@ -1054,14 +1053,7 @@ body.sidebar-collapsed .sidebar {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  background:
-    radial-gradient(
-      circle at 1px 1px,
-      color-mix(in srgb, var(--muted) 13%, transparent) 1px,
-      transparent 0
-    )
-    0 0 / 22px 22px,
-    var(--bg);
+  background: var(--bg);
 }
 
 .scroller {
@@ -1236,13 +1228,7 @@ html[data-theme="dark"] .textLayer ::selection {
 }
 
 .empty {
-  background:
-    radial-gradient(
-      700px 380px at 50% 0%,
-      color-mix(in srgb, var(--accent) 10%, transparent),
-      transparent 70%
-    ),
-    var(--bg);
+  background: var(--bg);
 }
 
 .empty-card {
@@ -1264,7 +1250,6 @@ html[data-theme="dark"] .textLayer ::selection {
 
 .empty-icon {
   border-radius: 18px;
-  box-shadow: 0 16px 40px rgba(79, 70, 229, 0.32);
   margin-bottom: 20px;
 }
 
