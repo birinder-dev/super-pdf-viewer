@@ -2111,6 +2111,18 @@ function wireUI() {
     if (text && /^https?:/i.test(text.trim())) openUrl(text.trim().split("\n")[0]);
   });
 
+  window.addEventListener(
+    "wheel",
+    (event) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      if (!state.doc || !event.deltaY) return;
+      const factor = Math.exp(-event.deltaY * 0.0022);
+      setZoom(state.zoom * factor);
+    },
+    { passive: false },
+  );
+
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "sync") return;
     if (changes.theme) {
@@ -2191,6 +2203,21 @@ function onKeyDown(event) {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p") {
     event.preventDefault();
     printDocument();
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && (event.key === "+" || event.key === "=")) {
+    event.preventDefault();
+    if (state.doc) stepZoom(1);
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && (event.key === "-" || event.key === "_")) {
+    event.preventDefault();
+    if (state.doc) stepZoom(-1);
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key === "0") {
+    event.preventDefault();
+    if (state.doc) setZoom(100);
     return;
   }
   if (typing) return;
