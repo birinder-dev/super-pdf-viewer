@@ -1596,8 +1596,8 @@ async function downloadDocument() {
   if (isDocEdited()) {
     try {
       const bytes = await getActivePdfBytes();
-      triggerPdfDownload(bytes, `${baseName}-edited.pdf`);
-      showToast("Downloaded edited PDF");
+      const saved = await triggerPdfDownload(bytes, `${baseName}-edited.pdf`);
+      if (saved) showToast("Downloaded edited PDF");
     } catch (error) {
       showToast(error?.message || "Could not build edited PDF.");
     }
@@ -1605,13 +1605,21 @@ async function downloadDocument() {
   }
   if (state.file) {
     const url = URL.createObjectURL(state.file);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = state.fileName.endsWith(".pdf")
-      ? state.fileName
-      : `${state.fileName}.pdf`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 15000);
+    const filename = (state.fileName.endsWith(".pdf") ? state.fileName : `${state.fileName}.pdf`)
+      .replace(/[<>:"/\\|?*]+/g, "_");
+    try {
+      await chrome.downloads.download({ url, filename, saveAs: true });
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      URL.revokeObjectURL(url);
+      if (!/cancel/i.test(error?.message || "")) {
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(state.file);
+        link.download = filename;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 15000);
+      }
+    }
     return;
   }
   if (state.url) {
@@ -2011,10 +2019,12 @@ async function downloadMergedPdf() {
   if (!state.mergeItems.length) return;
   try {
     const merged = await mergePdfItems(state.mergeItems);
-    triggerPdfDownload(merged, "merged.pdf");
-    await clearMergeItems();
-    await refreshMergeList();
-    showToast("Downloaded merged PDF and cleared Merge list");
+    const saved = await triggerPdfDownload(merged, "merged.pdf");
+    if (saved) {
+      await clearMergeItems();
+      await refreshMergeList();
+      showToast("Downloaded merged PDF and cleared Merge list");
+    }
   } catch (error) {
     showToast(error?.message || "Could not merge PDFs.");
   }

@@ -74,21 +74,42 @@ export async function getPdfPageCount(bytes) {
 }
 
 /**
- * Triggers a browser download for the given PDF bytes.
+ * Triggers a browser Save As download for the given PDF bytes.
+ * Returns true if the download started, or false if the user canceled Save As.
  */
-export function triggerPdfDownload(bytes, filename) {
+export async function triggerPdfDownload(bytes, filename) {
   const safeName = filename && filename.toLowerCase().endsWith(".pdf")
     ? filename
     : `${filename || "document"}.pdf`;
+  const cleanName = safeName.replace(/[<>:"/\\|?*]+/g, "_");
   const blob = new Blob([bytes], { type: "application/pdf" });
   const objectUrl = URL.createObjectURL(blob);
+
+  if (typeof chrome !== "undefined" && chrome.downloads?.download) {
+    try {
+      await chrome.downloads.download({
+        url: objectUrl,
+        filename: cleanName,
+        saveAs: true,
+      });
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+      return true;
+    } catch (error) {
+      URL.revokeObjectURL(objectUrl);
+      if (/cancel/i.test(error?.message || "")) {
+        return false;
+      }
+    }
+  }
+
   const link = document.createElement("a");
   link.href = objectUrl;
-  link.download = safeName;
+  link.download = cleanName;
   document.body.appendChild(link);
   link.click();
   link.remove();
   setTimeout(() => {
     URL.revokeObjectURL(objectUrl);
   }, 15000);
+  return true;
 }
