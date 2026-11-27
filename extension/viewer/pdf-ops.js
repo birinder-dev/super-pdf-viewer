@@ -1,16 +1,44 @@
-import { PDFDocument } from "../vendor/pdf-lib/pdf-lib.esm.min.js";
+import { PDFDocument, rgb } from "../vendor/pdf-lib/pdf-lib.esm.min.js";
 
 /**
- * Builds a new PDF containing only the specified 1-based original page numbers in order.
+ * Builds a new PDF from `pageOrder`, where each entry is either a 1-based
+ * original page number or `{ type: "black", w, h }`.
  */
-export async function buildEditedPdfBytes(sourceBytes, keptOriginalPageNumbers) {
-  const srcDoc = await PDFDocument.load(sourceBytes, { ignoreEncryption: true });
+export async function buildEditedPdfBytes(sourceBytes, pageOrder) {
   const outDoc = await PDFDocument.create();
-  const indices = keptOriginalPageNumbers.map((n) => n - 1);
-  const copiedPages = await outDoc.copyPages(srcDoc, indices);
-  for (const page of copiedPages) {
-    outDoc.addPage(page);
+  const numericEntries = pageOrder.filter((entry) => typeof entry === "number");
+  let copiedMap = new Map();
+
+  if (numericEntries.length > 0) {
+    const srcDoc = await PDFDocument.load(sourceBytes, { ignoreEncryption: true });
+    const uniqueNums = [...new Set(numericEntries)];
+    const copiedPages = await outDoc.copyPages(
+      srcDoc,
+      uniqueNums.map((n) => n - 1),
+    );
+    uniqueNums.forEach((num, idx) => copiedMap.set(num, copiedPages[idx]));
   }
+
+  for (const entry of pageOrder) {
+    if (typeof entry === "number") {
+      outDoc.addPage(copiedMap.get(entry));
+    } else if (entry && entry.type === "black") {
+      const w = entry.w || 612;
+      const h = entry.h || 792;
+      const page = outDoc.addPage([w, h]);
+      page.drawRectangle({ x: 0, y: 0, width: w, height: h, color: rgb(0, 0, 0) });
+    }
+  }
+  return await outDoc.save();
+}
+
+/**
+ * Creates a standalone 1-page solid black PDF with the given dimensions.
+ */
+export async function createBlackPageBytes(width = 612, height = 792) {
+  const outDoc = await PDFDocument.create();
+  const page = outDoc.addPage([width, height]);
+  page.drawRectangle({ x: 0, y: 0, width, height, color: rgb(0, 0, 0) });
   return await outDoc.save();
 }
 

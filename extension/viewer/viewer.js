@@ -1,6 +1,7 @@
 import * as pdfjsLib from "../vendor/pdfjs/pdf.mjs";
 import {
   buildEditedPdfBytes,
+  createBlackPageBytes,
   extractSinglePageBytes,
   mergePdfItems,
   getPdfPageCount,
@@ -70,6 +71,7 @@ const els = {
   btnUndo: $("btnUndo"),
   btnRedo: $("btnRedo"),
   btnDeletePage: $("btnDeletePage"),
+  btnAddBlackPage: $("btnAddBlackPage"),
   btnSaveToMerge: $("btnSaveToMerge"),
   btnDownload: $("btnDownload"),
   mergeTab: $("mergeTab"),
@@ -404,6 +406,7 @@ function pumpRenderQueue() {
 }
 
 async function getTextContent(page) {
+  if (page.isBlack) return { items: [], styles: {} };
   if (!page.textContentPromise) {
     page.textContentPromise = state.doc
       .getPage(page.origNum ?? page.num)
@@ -419,6 +422,31 @@ async function renderPage(page) {
   const scale = state.scale;
   const rotation = state.rotation;
   if (page.renderedScale === scale && page.renderedRotation === rotation) return;
+
+  if (page.isBlack) {
+    page.rendering = true;
+    try {
+      const rotated = rotation % 180 !== 0;
+      const w = (rotated ? page.baseH : page.baseW) * scale;
+      const h = (rotated ? page.baseW : page.baseH) * scale;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(w * dpr));
+      canvas.height = Math.max(1, Math.round(h * dpr));
+      const ctx = canvas.getContext("2d", { alpha: false });
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      page.canvas?.remove();
+      page.canvas = canvas;
+      page.el.prepend(canvas);
+      page.rendered = true;
+      page.renderedScale = scale;
+      page.renderedRotation = rotation;
+    } finally {
+      page.rendering = false;
+    }
+    return;
+  }
 
   page.rendering = true;
   const renderId = (page.renderId || 0) + 1;
@@ -681,6 +709,21 @@ async function renderThumb(page) {
   page.thumbRendering = true;
   const token = state.token;
   try {
+    if (page.isBlack) {
+      const cssWidth = 108;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(cssWidth * dpr));
+      canvas.height = Math.max(1, Math.round(cssWidth * (page.baseH / page.baseW) * dpr));
+      const ctx = canvas.getContext("2d", { alpha: false });
+      ctx.fillStyle = "#000000";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (token !== state.token || !page.thumbEl) return;
+      page.thumbEl.querySelector(".thumb-skeleton")?.remove();
+      page.thumbEl.prepend(canvas);
+      page.thumbRendered = true;
+      return;
+    }
     const proxy = await state.doc.getPage(page.origNum ?? page.num);
     if (token !== state.token) return;
     const cssWidth = 108;
@@ -1374,8 +1417,10 @@ function buildPages() {
 
   for (let i = 0; i < order.length; i++) {
     const num = i + 1;
-    const origNum = order[i];
-    const dims = state.dims[origNum - 1];
+    const entry = order[i];
+    const isBlack = typeof entry !== "number" && entry?.type === "black";
+    const origNum = isBlack ? null : entry;
+    const dims = isBlack ? { w: entry.w || 612, h: entry.h || 792 } : state.dims[origNum - 1];
     const el = document.createElement("div");
     el.className = "page";
     el.dataset.page = String(num);
@@ -1389,6 +1434,7 @@ function buildPages() {
     const page = {
       num,
       origNum,
+      isBlack,
       el,
       baseW: dims.w,
       baseH: dims.h,
@@ -1587,11 +1633,16 @@ function selectPage(num) {
   updateEditUI();
 }
 
+function clonePageOrder(order) {
+  return order.map((entry) => (typeof entry === "number" ? entry : { ...entry }));
+}
+
 function updateEditUI() {
   const hasDoc = Boolean(state.doc);
   els.btnUndo.disabled = !hasDoc || state.undoStack.length === 0;
   els.btnRedo.disabled = !hasDoc || state.redoStack.length === 0;
   els.btnDeletePage.disabled = !hasDoc || state.pageOrder.length <= 1;
+  els.btnAddBlackPage.disabled = !hasDoc;
   els.btnSaveToMerge.disabled = !hasDoc;
   els.btnMergeAddDoc.disabled = !hasDoc;
   els.btnMergeAddPage.disabled = !hasDoc;
@@ -1638,7 +1689,7 @@ function deletePageAt(targetNum = state.selectedPage) {
   }
   const idx = clamp(targetNum, 1, state.pageOrder.length) - 1;
   state.undoStack.push({
-    pageOrder: [...state.pageOrder],
+    pageOrder: clonePageOrder(state.pageOrder),
     selectedPage: state.selectedPage,
   });
   state.redoStack = [];
@@ -1648,10 +1699,27 @@ function deletePageAt(targetNum = state.selectedPage) {
   showToast(`Deleted page ${idx + 1} (Ctrl+Z to undo)`);
 }
 
+function insertBlackPageBelow(targetNum = state.selectedPage) {
+  if (!state.doc) return;
+  const idx = clamp(targetNum, 1, state.pageOrder.length) - 1;
+  const refPage = state.pages[idx];
+  const w = refPage?.baseW || 612;
+  const h = refPage?.baseH || 792;
+  state.undoStack.push({
+    pageOrder: clonePageOrder(state.pageOrder),
+    selectedPage: state.selectedPage,
+  });
+  state.redoStack = [];
+  state.pageOrder.splice(idx + 1, 0, { type: "black", w, h });
+  state.selectedPage = idx + 2;
+  rebuildActivePages();
+  showToast(`Inserted black page below page ${idx + 1} (Ctrl+Z to undo)`);
+}
+
 function undoEdit() {
   if (!state.doc || !state.undoStack.length) return;
   state.redoStack.push({
-    pageOrder: [...state.pageOrder],
+    pageOrder: clonePageOrder(state.pageOrder),
     selectedPage: state.selectedPage,
   });
   const snap = state.undoStack.pop();
@@ -1664,7 +1732,7 @@ function undoEdit() {
 function redoEdit() {
   if (!state.doc || !state.redoStack.length) return;
   state.undoStack.push({
-    pageOrder: [...state.pageOrder],
+    pageOrder: clonePageOrder(state.pageOrder),
     selectedPage: state.selectedPage,
   });
   const snap = state.redoStack.pop();
@@ -1829,9 +1897,14 @@ async function saveCurrentToMerge() {
 async function addCurrentPageToMerge() {
   if (!state.doc) return;
   try {
-    const raw = await getSourceBytes();
-    const origNum = state.pageOrder[state.selectedPage - 1];
-    const bytes = await extractSinglePageBytes(raw, origNum);
+    const entry = state.pageOrder[state.selectedPage - 1];
+    let bytes;
+    if (typeof entry === "number") {
+      const raw = await getSourceBytes();
+      bytes = await extractSinglePageBytes(raw, entry);
+    } else {
+      bytes = await createBlackPageBytes(entry?.w || 612, entry?.h || 792);
+    }
     const baseName = state.fileName.replace(/\.pdf$/i, "");
     const label = `${baseName} (p. ${state.selectedPage}).pdf`;
     await addMergeItem({ name: label, bytes, pageCount: 1 });
@@ -1953,6 +2026,7 @@ function wireUI() {
   els.btnUndo.addEventListener("click", undoEdit);
   els.btnRedo.addEventListener("click", redoEdit);
   els.btnDeletePage.addEventListener("click", () => deletePageAt(state.selectedPage));
+  els.btnAddBlackPage.addEventListener("click", () => insertBlackPageBelow(state.selectedPage));
   els.btnSaveToMerge.addEventListener("click", saveCurrentToMerge);
   els.btnMergeAddDoc.addEventListener("click", saveCurrentToMerge);
   els.btnMergeAddPage.addEventListener("click", addCurrentPageToMerge);
