@@ -1789,7 +1789,8 @@ async function renderMergeItemThumb(item, thumbEl) {
     const img = document.createElement("img");
     img.src = cached;
     img.alt = "";
-    thumbEl.replaceChildren(img);
+    thumbEl.querySelector(".thumb-skeleton")?.remove();
+    thumbEl.prepend(img);
     return;
   }
 
@@ -1806,7 +1807,7 @@ async function renderMergeItemThumb(item, thumbEl) {
     const proxy = await doc.getPage(1);
     const base = proxy.getViewport({ scale: 1, rotation: 0 });
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const scale = (44 * dpr) / base.width;
+    const scale = (108 * dpr) / base.width;
     const viewport = proxy.getViewport({ scale, rotation: 0 });
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(viewport.width));
@@ -1823,9 +1824,10 @@ async function renderMergeItemThumb(item, thumbEl) {
     const img = document.createElement("img");
     img.src = dataUrl;
     img.alt = "";
-    thumbEl.replaceChildren(img);
+    thumbEl.querySelector(".thumb-skeleton")?.remove();
+    thumbEl.prepend(img);
   } catch {
-    /* keep placeholder on failure */
+    /* keep skeleton on failure */
   } finally {
     try {
       doc?.destroy();
@@ -1860,94 +1862,56 @@ function renderMergeList() {
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
-    const row = document.createElement("div");
-    row.className = "merge-item";
-    row.draggable = true;
-    row.dataset.id = item.id;
+    const card = document.createElement("div");
+    card.className = "thumb merge-thumb-card";
+    card.draggable = true;
+    card.dataset.id = item.id;
+    card.title = `${item.name} (${item.pageCount}p) — drag to reorder`;
 
-    const handle = document.createElement("span");
-    handle.className = "merge-handle";
-    handle.title = "Drag to reorder";
-    handle.textContent = "⋮⋮";
-
-    const thumb = document.createElement("div");
-    thumb.className = "merge-thumb";
     const skeleton = document.createElement("div");
-    skeleton.className = "merge-thumb-skeleton";
-    thumb.append(skeleton);
-    renderMergeItemThumb(item, thumb);
+    skeleton.className = "thumb-skeleton";
 
-    const info = document.createElement("div");
-    info.className = "merge-item-info";
+    const number = document.createElement("span");
+    number.className = "thumb-num";
+    number.textContent = item.pageCount > 1 ? `${i + 1} · ${item.pageCount}p` : String(i + 1);
 
-    const title = document.createElement("div");
-    title.className = "merge-item-title";
-    title.textContent = item.name;
-    title.title = item.name;
-
-    const meta = document.createElement("div");
-    meta.className = "merge-item-meta";
-    const badge = document.createElement("span");
-    badge.className = "merge-item-badge";
-    badge.textContent = `${item.pageCount}p`;
-    meta.append(badge);
-
-    info.append(title, meta);
-
-    const btns = document.createElement("div");
-    btns.className = "merge-item-btns";
-
-    const up = document.createElement("button");
-    up.type = "button";
-    up.className = "icon-btn sm";
-    up.title = "Move up";
-    up.disabled = i === 0;
-    up.innerHTML = '<svg class="icon"><use href="#i-arrow-up"></use></svg>';
-    up.addEventListener("click", () => moveMergeItem(item.id, -1));
-
-    const down = document.createElement("button");
-    down.type = "button";
-    down.className = "icon-btn sm";
-    down.title = "Move down";
-    down.disabled = i === items.length - 1;
-    down.innerHTML = '<svg class="icon"><use href="#i-arrow-down"></use></svg>';
-    down.addEventListener("click", () => moveMergeItem(item.id, 1));
-
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "icon-btn sm merge-remove";
-    remove.title = "Remove";
-    remove.innerHTML = '<svg class="icon"><use href="#i-close"></use></svg>';
-    remove.addEventListener("click", async () => {
+    const del = document.createElement("span");
+    del.className = "thumb-delete";
+    del.title = "Remove from Merge";
+    del.setAttribute("role", "button");
+    del.setAttribute("aria-label", `Remove ${item.name}`);
+    del.innerHTML = '<svg class="icon"><use href="#i-trash"></use></svg>';
+    del.addEventListener("click", async (event) => {
+      event.stopPropagation();
       await removeMergeItem(item.id);
       await refreshMergeList();
     });
 
-    btns.append(up, down, remove);
-    row.append(handle, thumb, info, btns);
+    card.append(skeleton, number, del);
+    renderMergeItemThumb(item, card);
 
-    row.addEventListener("dragstart", (event) => {
+    card.addEventListener("dragstart", (event) => {
       dragSourceId = item.id;
-      row.classList.add("dragging");
+      card.classList.add("dragging");
       event.dataTransfer.effectAllowed = "move";
       event.dataTransfer.setData("text/plain", item.id);
     });
-    row.addEventListener("dragend", () => {
+    card.addEventListener("dragend", () => {
       dragSourceId = null;
-      row.classList.remove("dragging");
+      card.classList.remove("dragging");
       els.mergeList.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
     });
-    row.addEventListener("dragover", (event) => {
+    card.addEventListener("dragover", (event) => {
       if (!dragSourceId || dragSourceId === item.id) return;
       event.preventDefault();
-      row.classList.add("drag-over");
+      card.classList.add("drag-over");
     });
-    row.addEventListener("dragleave", () => {
-      row.classList.remove("drag-over");
+    card.addEventListener("dragleave", () => {
+      card.classList.remove("drag-over");
     });
-    row.addEventListener("drop", async (event) => {
+    card.addEventListener("drop", async (event) => {
       event.preventDefault();
-      row.classList.remove("drag-over");
+      card.classList.remove("drag-over");
       if (!dragSourceId || dragSourceId === item.id) return;
       const ids = state.mergeItems.map((x) => x.id);
       const from = ids.indexOf(dragSourceId);
@@ -1959,7 +1923,7 @@ function renderMergeList() {
       await refreshMergeList();
     });
 
-    els.mergeList.append(row);
+    els.mergeList.append(card);
   }
 }
 

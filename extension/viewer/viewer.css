@@ -849,10 +849,11 @@ body.sidebar-collapsed .sidebar {
   min-height: 0;
   overflow: auto;
   scrollbar-gutter: stable;
-  padding: 10px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  gap: 12px;
 }
 
 .merge-empty {
@@ -861,6 +862,31 @@ body.sidebar-collapsed .sidebar {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
+}
+
+.merge-thumb-card {
+  cursor: grab;
+}
+
+.merge-thumb-card:active {
+  cursor: grabbing;
+}
+
+.merge-thumb-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+
+.merge-thumb-card.dragging {
+  opacity: 0.45;
+  transform: scale(0.96);
+}
+
+.merge-thumb-card.drag-over {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .merge-item {
