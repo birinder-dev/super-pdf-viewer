@@ -2113,6 +2113,7 @@ async function downloadMergedPdf() {
     const saved = await triggerPdfDownload(merged, defaultName);
     if (saved) {
       await clearMergeItems(slot);
+      setMergeSlotName(slot, `PDF ${slot}`);
       await refreshMergeList();
       showToast(`Downloaded "${defaultName}" and cleared ${slotName}`);
     }
