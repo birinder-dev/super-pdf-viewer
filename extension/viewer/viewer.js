@@ -9,6 +9,7 @@ import {
 } from "./pdf-ops.js";
 import {
   getMergeItems,
+  getMergeCounts,
   addMergeItem,
   removeMergeItem,
   reorderMergeItems,
@@ -78,6 +79,7 @@ const els = {
   btnDownload: $("btnDownload"),
   mergeTab: $("mergeTab"),
   mergeCount: $("mergeCount"),
+  mergeSlots: $("mergeSlots"),
   mergeList: $("mergeList"),
   mergeFileInput: $("mergeFileInput"),
   btnMergeAddDoc: $("btnMergeAddDoc"),
@@ -99,6 +101,8 @@ const state = {
   selectedPage: 1,
   sourceBytes: null,
   mergeItems: [],
+  mergeSlot: Math.min(3, Math.max(1, Number(localStorage.getItem("spv:merge-slot") || 1) || 1)),
+  mergeCounts: { 1: 0, 2: 0, 3: 0, total: 0 },
   url: null,
   file: null,
   fileName: "document.pdf",
@@ -1794,12 +1798,41 @@ function redoEdit() {
 
 async function refreshMergeList() {
   try {
-    state.mergeItems = await getMergeItems();
+    const [items, counts] = await Promise.all([
+      getMergeItems(state.mergeSlot),
+      getMergeCounts(),
+    ]);
+    state.mergeItems = items;
+    state.mergeCounts = counts;
   } catch (error) {
     console.warn("Could not load merge queue", error);
     state.mergeItems = [];
+    state.mergeCounts = { 1: 0, 2: 0, 3: 0, total: 0 };
   }
   renderMergeList();
+}
+
+function setMergeSlot(slot) {
+  const next = slot === 2 || slot === 3 ? slot : 1;
+  if (next === state.mergeSlot) return;
+  state.mergeSlot = next;
+  localStorage.setItem("spv:merge-slot", String(next));
+  refreshMergeList();
+}
+
+function updateMergeSlotUI() {
+  if (!els.mergeSlots) return;
+  els.mergeSlots.querySelectorAll(".merge-slot").forEach((btn) => {
+    const slot = Number(btn.dataset.slot);
+    btn.classList.toggle("active", slot === state.mergeSlot);
+    const badge = btn.querySelector("em");
+    if (badge) {
+      const count = state.mergeCounts?.[slot] || 0;
+      badge.textContent = String(count);
+      badge.hidden = count === 0;
+    }
+  });
+  els.btnMergeDownload.textContent = `Download PDF ${state.mergeSlot}`;
 }
 
 const mergeThumbCache = new Map();
@@ -1865,16 +1898,17 @@ function renderMergeList() {
     if (!activeIds.has(key)) mergeThumbCache.delete(key);
   }
 
-  els.mergeCount.textContent = String(items.length);
-  els.mergeCount.hidden = items.length === 0;
+  els.mergeCount.textContent = String(state.mergeCounts.total);
+  els.mergeCount.hidden = state.mergeCounts.total === 0;
   els.btnMergeClear.disabled = items.length === 0;
   els.btnMergeDownload.disabled = items.length === 0;
+  updateMergeSlotUI();
 
   els.mergeList.replaceChildren();
   if (!items.length) {
     const empty = document.createElement("div");
     empty.className = "merge-empty";
-    empty.textContent = "No PDFs queued. Save the current PDF, add a single page, or pick files to merge.";
+    empty.textContent = `PDF ${state.mergeSlot} is empty. Save the current PDF, add a single page, or pick files to merge.`;
     els.mergeList.append(empty);
     return;
   }
@@ -1964,11 +1998,11 @@ async function saveCurrentToMerge() {
     const bytes = await getActivePdfBytes();
     const baseName = state.fileName.replace(/\.pdf$/i, "");
     const label = isDocEdited() ? `${baseName} (edited).pdf` : `${baseName}.pdf`;
-    await addMergeItem({ name: label, bytes, pageCount: state.pageOrder.length });
+    await addMergeItem({ name: label, bytes, pageCount: state.pageOrder.length, slot: state.mergeSlot });
     await refreshMergeList();
     setTab("merge");
     if (!state.sidebarOpen) $("btnSidebar").click();
-    showToast(`Saved "${label}" to Merge sidebar`);
+    showToast(`Saved "${label}" to Merge PDF ${state.mergeSlot}`);
   } catch (error) {
     showToast(error?.message || "Could not save PDF to Merge.");
   }
@@ -1987,11 +2021,11 @@ async function addCurrentPageToMerge() {
     }
     const baseName = state.fileName.replace(/\.pdf$/i, "");
     const label = `${baseName} (p. ${state.selectedPage}).pdf`;
-    await addMergeItem({ name: label, bytes, pageCount: 1 });
+    await addMergeItem({ name: label, bytes, pageCount: 1, slot: state.mergeSlot });
     await refreshMergeList();
     setTab("merge");
     if (!state.sidebarOpen) $("btnSidebar").click();
-    showToast(`Added page ${state.selectedPage} to Merge sidebar`);
+    showToast(`Added page ${state.selectedPage} to Merge PDF ${state.mergeSlot}`);
   } catch (error) {
     showToast(error?.message || "Could not add page to Merge.");
   }
@@ -2006,7 +2040,7 @@ async function addFilesToMerge(fileList) {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const pageCount = await getPdfPageCount(bytes);
-      await addMergeItem({ name: file.name, bytes, pageCount });
+      await addMergeItem({ name: file.name, bytes, pageCount, slot: state.mergeSlot });
     } catch {
       showToast(`Skipped "${file.name}" (invalid PDF).`);
     }
@@ -2017,13 +2051,15 @@ async function addFilesToMerge(fileList) {
 
 async function downloadMergedPdf() {
   if (!state.mergeItems.length) return;
+  const slot = state.mergeSlot;
   try {
     const merged = await mergePdfItems(state.mergeItems);
-    const saved = await triggerPdfDownload(merged, "merged.pdf");
+    const defaultName = slot === 1 ? "merged.pdf" : `merged-${slot}.pdf`;
+    const saved = await triggerPdfDownload(merged, defaultName);
     if (saved) {
-      await clearMergeItems();
+      await clearMergeItems(slot);
       await refreshMergeList();
-      showToast("Downloaded merged PDF and cleared Merge list");
+      showToast(`Downloaded Merge PDF ${slot} and cleared slot ${slot}`);
     }
   } catch (error) {
     showToast(error?.message || "Could not merge PDFs.");
@@ -2163,10 +2199,14 @@ function wireUI() {
     if (files?.length) addFilesToMerge(files);
     els.mergeFileInput.value = "";
   });
+  els.mergeSlots?.querySelectorAll(".merge-slot").forEach((btn) => {
+    btn.addEventListener("click", () => setMergeSlot(Number(btn.dataset.slot)));
+  });
   els.btnMergeClear.addEventListener("click", async () => {
-    await clearMergeItems();
+    const slot = state.mergeSlot;
+    await clearMergeItems(slot);
     await refreshMergeList();
-    showToast("Cleared Merge list");
+    showToast(`Cleared Merge PDF ${slot}`);
   });
   els.btnMergeDownload.addEventListener("click", downloadMergedPdf);
   window.addEventListener("focus", refreshMergeList);

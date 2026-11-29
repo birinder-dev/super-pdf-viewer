@@ -57,6 +57,11 @@ function generateId() {
   return `merge-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function normalizeSlot(slot) {
+  const n = Number(slot);
+  return n === 2 || n === 3 ? n : 1;
+}
+
 function sortItems(items) {
   return [...items].sort((a, b) => {
     const orderDiff = (a.order ?? 0) - (b.order ?? 0);
@@ -66,37 +71,64 @@ function sortItems(items) {
 }
 
 /**
- * Returns all saved merge items sorted by `order` ascending, then `addedAt`.
+ * Returns all saved merge items for the given slot (1..3) sorted by `order` ascending.
  */
-export async function getMergeItems() {
+export async function getMergeItems(slot = 1) {
+  const targetSlot = normalizeSlot(slot);
   const db = await openDb();
   try {
     const tx = db.transaction(STORE_NAME, "readonly");
     const store = tx.objectStore(STORE_NAME);
     const items = await requestToPromise(store.getAll());
     await transactionDone(tx);
-    return sortItems(items);
+    return sortItems(items.filter((item) => normalizeSlot(item.slot) === targetSlot));
   } finally {
     db.close();
   }
 }
 
 /**
- * Persists a new PDF or single-page item in the merge store and returns it.
+ * Returns item counts per merge slot (1..3) and total.
  */
-export async function addMergeItem({ name, bytes, pageCount }) {
+export async function getMergeCounts() {
+  const db = await openDb();
+  try {
+    const tx = db.transaction(STORE_NAME, "readonly");
+    const store = tx.objectStore(STORE_NAME);
+    const items = await requestToPromise(store.getAll());
+    await transactionDone(tx);
+    const counts = { 1: 0, 2: 0, 3: 0, total: 0 };
+    for (const item of items) {
+      const s = normalizeSlot(item.slot);
+      counts[s]++;
+      counts.total++;
+    }
+    return counts;
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Persists a new PDF or single-page item in the given merge slot and returns it.
+ */
+export async function addMergeItem({ name, bytes, pageCount, slot = 1 }) {
+  const targetSlot = normalizeSlot(slot);
   const db = await openDb();
   try {
     const tx = db.transaction(STORE_NAME, "readwrite");
     const store = tx.objectStore(STORE_NAME);
     const existing = await requestToPromise(store.getAll());
-    const maxOrder = existing.reduce(
-      (max, item) => (Number.isFinite(item.order) && item.order > max ? item.order : max),
-      -1,
-    );
+    const maxOrder = existing
+      .filter((item) => normalizeSlot(item.slot) === targetSlot)
+      .reduce(
+        (max, item) => (Number.isFinite(item.order) && item.order > max ? item.order : max),
+        -1,
+      );
 
     const item = {
       id: generateId(),
+      slot: targetSlot,
       name: String(name || "document.pdf"),
       bytes: normalizeBytes(bytes),
       pageCount: Number(pageCount) || 0,
@@ -152,14 +184,20 @@ export async function reorderMergeItems(orderedIds) {
 }
 
 /**
- * Clears all items from the merge store.
+ * Clears all items in the specified merge slot (leaving other slots intact).
  */
-export async function clearMergeItems() {
+export async function clearMergeItems(slot = 1) {
+  const targetSlot = normalizeSlot(slot);
   const db = await openDb();
   try {
     const tx = db.transaction(STORE_NAME, "readwrite");
     const store = tx.objectStore(STORE_NAME);
-    store.clear();
+    const items = await requestToPromise(store.getAll());
+    for (const item of items) {
+      if (normalizeSlot(item.slot) === targetSlot) {
+        store.delete(item.id);
+      }
+    }
     await transactionDone(tx);
   } finally {
     db.close();

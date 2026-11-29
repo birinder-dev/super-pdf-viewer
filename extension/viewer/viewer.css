@@ -864,13 +864,80 @@ body.sidebar-collapsed .sidebar {
   overflow: hidden;
 }
 
+.merge-top {
+  flex: none;
+  border-bottom: 1px solid var(--border);
+}
+
 .merge-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   padding: 10px;
-  border-bottom: 1px solid var(--border);
-  flex: none;
+}
+
+.merge-slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  padding: 0 10px;
+  pointer-events: none;
+  transition:
+    max-height 0.18s ease,
+    opacity 0.16s ease,
+    padding 0.18s ease;
+}
+
+.merge-top:hover .merge-slots,
+.merge-top:focus-within .merge-slots {
+  max-height: 44px;
+  opacity: 1;
+  padding: 0 10px 10px;
+  pointer-events: auto;
+}
+
+.merge-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease,
+    border-color 0.14s ease;
+}
+
+.merge-slot:hover {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+.merge-slot.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.merge-slot em {
+  font-style: normal;
+  font-size: 9.5px;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-fg);
 }
 
 .merge-list {

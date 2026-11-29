@@ -243,10 +243,17 @@
             <div class="outline" id="outline"></div>
           </div>
           <div class="panel" id="panel-merge">
-            <div class="merge-actions">
-              <button class="btn-ghost sm needs-doc" id="btnMergeAddDoc" title="Save current PDF to Merge list">Add PDF</button>
-              <button class="btn-ghost sm needs-doc" id="btnMergeAddPage" title="Add current page to Merge list">+ Page</button>
-              <button class="btn-ghost sm" id="btnMergeAddFile" title="Add PDF file(s) from computer">+ File</button>
+            <div class="merge-top" id="mergeTop">
+              <div class="merge-actions">
+                <button class="btn-ghost sm needs-doc" id="btnMergeAddDoc" title="Save current PDF to Merge list">Add PDF</button>
+                <button class="btn-ghost sm needs-doc" id="btnMergeAddPage" title="Add current page to Merge list">+ Page</button>
+                <button class="btn-ghost sm" id="btnMergeAddFile" title="Add PDF file(s) from computer">+ File</button>
+              </div>
+              <div class="merge-slots" id="mergeSlots" role="tablist" aria-label="Merge slots">
+                <button type="button" class="merge-slot active" data-slot="1"><span>PDF 1</span><em hidden>0</em></button>
+                <button type="button" class="merge-slot" data-slot="2"><span>PDF 2</span><em hidden>0</em></button>
+                <button type="button" class="merge-slot" data-slot="3"><span>PDF 3</span><em hidden>0</em></button>
+              </div>
             </div>
             <div class="merge-list" id="mergeList">
               <div class="merge-empty">Add PDFs or pages to merge them into a single document.</div>
