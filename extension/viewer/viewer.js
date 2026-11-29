@@ -50,6 +50,8 @@ const els = {
   pageCount: $("pageCount"),
   zoomLabel: $("zoomLabel"),
   footInfo: $("footInfo"),
+  footSlotBtn: $("footSlotBtn"),
+  footSlotInput: $("footSlotInput"),
   empty: $("empty"),
   loading: $("loading"),
   loadingText: $("loadingText"),
@@ -102,6 +104,7 @@ const state = {
   sourceBytes: null,
   mergeItems: [],
   mergeSlot: Math.min(3, Math.max(1, Number(localStorage.getItem("spv:merge-slot") || 1) || 1)),
+  mergeNames: loadMergeNames(),
   mergeCounts: { 1: 0, 2: 0, 3: 0, total: 0 },
   url: null,
   file: null,
@@ -115,6 +118,7 @@ const state = {
   currentPage: 1,
   theme: "dark",
   sidebarOpen: true,
+  activeTab: "thumbs",
   query: "",
   matches: [],
   matchIndex: -1,
@@ -132,6 +136,20 @@ let activeThumbs = 0;
 /* ---------------------------------------------------------------- helpers */
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+function loadMergeNames() {
+  const defaults = { 1: "PDF 1", 2: "PDF 2", 3: "PDF 3" };
+  try {
+    const raw = JSON.parse(localStorage.getItem("spv:merge-names") || "{}");
+    return {
+      1: String(raw[1] || "").trim() || defaults[1],
+      2: String(raw[2] || "").trim() || defaults[2],
+      3: String(raw[3] || "").trim() || defaults[3],
+    };
+  } catch {
+    return defaults;
+  }
+}
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -1820,11 +1838,46 @@ function setMergeSlot(slot) {
   refreshMergeList();
 }
 
+function getMergeSlotName(slot = state.mergeSlot) {
+  return state.mergeNames?.[slot] || `PDF ${slot}`;
+}
+
+function setMergeSlotName(slot, rawName) {
+  const cleaned = String(rawName || "").trim() || `PDF ${slot}`;
+  state.mergeNames[slot] = cleaned;
+  try {
+    localStorage.setItem("spv:merge-names", JSON.stringify(state.mergeNames));
+  } catch {
+    /* ignore */
+  }
+  updateMergeSlotUI();
+  updateSidebarFoot();
+  const emptyEl = els.mergeList.querySelector(".merge-empty");
+  if (emptyEl) {
+    emptyEl.textContent = `"${cleaned}" is empty. Save the current PDF, add a single page, or pick files to merge.`;
+  }
+}
+
+function updateSidebarFoot() {
+  const inMerge = state.activeTab === "merge";
+  els.footInfo.hidden = inMerge;
+  els.footSlotBtn.hidden = !inMerge;
+  if (!inMerge) {
+    els.footSlotInput.hidden = true;
+    return;
+  }
+  if (els.footSlotInput.hidden) {
+    els.footSlotBtn.textContent = getMergeSlotName();
+  }
+}
+
 function updateMergeSlotUI() {
   if (!els.mergeSlots) return;
   els.mergeSlots.querySelectorAll(".merge-slot").forEach((btn) => {
     const slot = Number(btn.dataset.slot);
     btn.classList.toggle("active", slot === state.mergeSlot);
+    const label = btn.querySelector("span");
+    if (label) label.textContent = getMergeSlotName(slot);
     const badge = btn.querySelector("em");
     if (badge) {
       const count = state.mergeCounts?.[slot] || 0;
@@ -1832,7 +1885,8 @@ function updateMergeSlotUI() {
       badge.hidden = count === 0;
     }
   });
-  els.btnMergeDownload.textContent = `Download PDF ${state.mergeSlot}`;
+  els.btnMergeDownload.textContent = `Download ${getMergeSlotName()}`;
+  updateSidebarFoot();
 }
 
 const mergeThumbCache = new Map();
@@ -1908,7 +1962,7 @@ function renderMergeList() {
   if (!items.length) {
     const empty = document.createElement("div");
     empty.className = "merge-empty";
-    empty.textContent = `PDF ${state.mergeSlot} is empty. Save the current PDF, add a single page, or pick files to merge.`;
+    empty.textContent = `"${getMergeSlotName()}" is empty. Save the current PDF, add a single page, or pick files to merge.`;
     els.mergeList.append(empty);
     return;
   }
@@ -2002,7 +2056,7 @@ async function saveCurrentToMerge() {
     await refreshMergeList();
     setTab("merge");
     if (!state.sidebarOpen) $("btnSidebar").click();
-    showToast(`Saved "${label}" to Merge PDF ${state.mergeSlot}`);
+    showToast(`Saved "${label}" to ${getMergeSlotName()}`);
   } catch (error) {
     showToast(error?.message || "Could not save PDF to Merge.");
   }
@@ -2025,7 +2079,7 @@ async function addCurrentPageToMerge() {
     await refreshMergeList();
     setTab("merge");
     if (!state.sidebarOpen) $("btnSidebar").click();
-    showToast(`Added page ${state.selectedPage} to Merge PDF ${state.mergeSlot}`);
+    showToast(`Added page ${state.selectedPage} to ${getMergeSlotName()}`);
   } catch (error) {
     showToast(error?.message || "Could not add page to Merge.");
   }
@@ -2052,14 +2106,15 @@ async function addFilesToMerge(fileList) {
 async function downloadMergedPdf() {
   if (!state.mergeItems.length) return;
   const slot = state.mergeSlot;
+  const slotName = getMergeSlotName(slot);
   try {
     const merged = await mergePdfItems(state.mergeItems);
-    const defaultName = slot === 1 ? "merged.pdf" : `merged-${slot}.pdf`;
+    const defaultName = `${slotName}.pdf`;
     const saved = await triggerPdfDownload(merged, defaultName);
     if (saved) {
       await clearMergeItems(slot);
       await refreshMergeList();
-      showToast(`Downloaded Merge PDF ${slot} and cleared slot ${slot}`);
+      showToast(`Downloaded "${defaultName}" and cleared ${slotName}`);
     }
   } catch (error) {
     showToast(error?.message || "Could not merge PDFs.");
@@ -2202,11 +2257,39 @@ function wireUI() {
   els.mergeSlots?.querySelectorAll(".merge-slot").forEach((btn) => {
     btn.addEventListener("click", () => setMergeSlot(Number(btn.dataset.slot)));
   });
+  els.footSlotBtn.addEventListener("click", () => {
+    if (state.activeTab !== "merge") return;
+    els.footSlotBtn.hidden = true;
+    els.footSlotInput.hidden = false;
+    els.footSlotInput.value = getMergeSlotName();
+    els.footSlotInput.focus();
+    els.footSlotInput.select();
+  });
+  const finishRename = (commit) => {
+    if (els.footSlotInput.hidden) return;
+    const val = els.footSlotInput.value;
+    els.footSlotInput.hidden = true;
+    els.footSlotBtn.hidden = state.activeTab !== "merge";
+    if (commit) {
+      setMergeSlotName(state.mergeSlot, val);
+    }
+  };
+  els.footSlotInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      finishRename(true);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      finishRename(false);
+    }
+  });
+  els.footSlotInput.addEventListener("blur", () => finishRename(true));
   els.btnMergeClear.addEventListener("click", async () => {
     const slot = state.mergeSlot;
+    const slotName = getMergeSlotName(slot);
     await clearMergeItems(slot);
     await refreshMergeList();
-    showToast(`Cleared Merge PDF ${slot}`);
+    showToast(`Cleared ${slotName}`);
   });
   els.btnMergeDownload.addEventListener("click", downloadMergedPdf);
   window.addEventListener("focus", refreshMergeList);
@@ -2335,12 +2418,14 @@ function onScroll() {
 }
 
 function setTab(name) {
+  state.activeTab = name;
   document.querySelectorAll(".sidebar-tab").forEach((tab) => {
     tab.classList.toggle("active", tab.dataset.tab === name);
   });
   document.querySelectorAll(".panel").forEach((panel) => {
     panel.classList.toggle("active", panel.id === `panel-${name}`);
   });
+  updateSidebarFoot();
   if (name === "thumbs") renderVisibleThumbs();
 }
 
